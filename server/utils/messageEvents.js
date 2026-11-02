@@ -1,6 +1,7 @@
 const Message = require("../models/messageModel");
 const { areFriends } = require("./chat");
 const { queueUnreadMessageEmail } = require("../services/unreadEmailNotificationService");
+const { queueDirectMessagePush } = require("../services/pushNotificationService");
 
 let ioRef = null;
 
@@ -23,8 +24,10 @@ const broadcastMessageDeleted = ({ messageId, sender, receiver }) => {
     ioRef.to(`user:${receiver}`).emit("message:deleted", payload);
 };
 
-const createTextMessage = async (senderId, receiverId, text) => {
-    if (!text?.trim() || !receiverId) {
+const createTextMessage = async (senderId, receiverId, text, options = {}) => {
+    const isEncrypted = Boolean(options.isEncrypted);
+    const payload = isEncrypted ? String(text || "") : String(text || "").trim();
+    if (!payload || !receiverId) {
         throw new Error("A recipient and message are required.");
     }
     if (!(await areFriends(senderId, receiverId))) {
@@ -33,10 +36,12 @@ const createTextMessage = async (senderId, receiverId, text) => {
     const doc = await Message.create({
         sender: senderId,
         receiver: receiverId,
-        text: text.trim(),
+        text: payload,
         messageType: "text",
+        isEncrypted,
     });
     queueUnreadMessageEmail(String(receiverId), String(senderId)).catch(() => {});
+    queueDirectMessagePush(receiverId, senderId, doc).catch(() => {});
     return doc;
 };
 

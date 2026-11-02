@@ -11,6 +11,12 @@ import MediaLightbox from "../components/MediaLightbox";
 import ProfileFriendsSection from "../components/ProfileFriendsSection";
 import { APP_DEFAULT_STATUS } from "../constants/app";
 import { useMobilePageHeader } from "../context/MobilePageHeaderContext";
+import {
+  disablePushOnThisDevice,
+  getPushPermission,
+  isPushSupported,
+  syncPushSubscription,
+} from "../services/pushNotifications";
 
 const Profile = () => {
   const { user, setUser, authLoading, logout } = useContext(UserContext);
@@ -29,6 +35,9 @@ const Profile = () => {
   const avatarInputRef = useRef(null);
   const [lightbox, setLightbox] = useState(null);
   const [notifSaving, setNotifSaving] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const pushSupported = isPushSupported();
+  const pushPermission = pushSupported ? getPushPermission() : "unsupported";
 
   useEffect(() => {
     if (!user || editing) return;
@@ -116,17 +125,46 @@ const Profile = () => {
   const updateNotificationPref = async (key, value) => {
     setNotifSaving(true);
     try {
+      if (key === "pushMessages" && value === false) {
+        await disablePushOnThisDevice();
+      }
       const response = await axios.patch(
         `${API_URL}/api/profile/notifications`,
         { notificationPreferences: { [key]: value } },
         { withCredentials: true },
       );
       setUser(response.data.data);
+      if (key === "pushMessages" && value === true) {
+        const result = await syncPushSubscription({ requestPermission: true });
+        if (!result.ok && result.reason === "denied") {
+          toast.info("Allow notifications in your browser to get alerts on this device.");
+        }
+      }
       toast.success("Notification settings saved.");
     } catch (error) {
       toast.error(error.response?.data?.message || "Could not save settings.");
     } finally {
       setNotifSaving(false);
+    }
+  };
+
+  const enablePushOnDevice = async () => {
+    setPushBusy(true);
+    try {
+      const result = await syncPushSubscription({ requestPermission: true });
+      if (!result.ok) {
+        if (result.reason === "denied") {
+          toast.error("Notifications are blocked in your browser settings.");
+        } else if (result.reason === "not-configured") {
+          toast.info("Push is not configured on the server yet (VAPID keys).");
+        } else {
+          toast.error("Could not enable push on this device.");
+        }
+        return;
+      }
+      toast.success("This device will alert you when you are offline.");
+    } finally {
+      setPushBusy(false);
     }
   };
 
@@ -367,7 +405,32 @@ const Profile = () => {
                 </section>
 
                 <p className="crud-chat-profile-section-label">Notifications</p>
+                <p className="crud-chat-profile-hint">
+                  Direct text and attachments use device keys for end-to-end encryption when both friends have opened ChatMe. Group chats use delivery receipts but are not E2EE yet.
+                </p>
                 <section className="crud-chat-profile-section crud-chat-profile-section--notifications">
+                  <label className="crud-chat-profile-toggle-row">
+                    <span>
+                      <strong>Push alerts (offline)</strong>
+                      <small>System notifications when the app is closed or in the background</small>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={prefs.pushMessages !== false}
+                      disabled={notifSaving || !pushSupported}
+                      onChange={(e) => updateNotificationPref("pushMessages", e.target.checked)}
+                    />
+                  </label>
+                  {pushSupported && prefs.pushMessages !== false && pushPermission !== "granted" ? (
+                    <button
+                      type="button"
+                      className="crud-chat-profile-link"
+                      disabled={pushBusy || notifSaving}
+                      onClick={enablePushOnDevice}
+                    >
+                      Enable notifications on this device
+                    </button>
+                  ) : null}
                   <label className="crud-chat-profile-toggle-row">
                     <span>
                       <strong>Login alerts</strong>

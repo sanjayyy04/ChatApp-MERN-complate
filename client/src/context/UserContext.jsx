@@ -4,6 +4,8 @@ import { useNavigate } from "react-router-dom";
 import { API_URL } from "../api";
 import { connectSocket, disconnectSocket } from "../services/socket";
 import { clearAuthToken, getAuthToken } from "../services/authToken";
+import { syncPushSubscription } from "../services/pushNotifications";
+import { ensureLocalE2eeKeys } from "../services/e2ee/dmCrypto";
 
 export const UserContext = createContext();
 
@@ -62,6 +64,23 @@ const UserProvider = ({ children }) => {
 
     connectSocket();
   }, [user, authLoading]);
+
+  useEffect(() => {
+    if (authLoading || !user) return;
+    if (user.notificationPreferences?.pushMessages === false) return;
+    syncPushSubscription().catch(() => {});
+  }, [user?._id, authLoading, user?.notificationPreferences?.pushMessages]);
+
+  useEffect(() => {
+    if (authLoading || !user) return;
+    ensureLocalE2eeKeys(async (publicKeyJwk) => {
+      await axios.put(
+        `${API_URL}/api/profile/e2ee-key`,
+        { publicKeyJwk },
+        { withCredentials: true },
+      );
+    }).catch(() => {});
+  }, [user?._id, authLoading]);
 
   const logout = async () => {
     try {

@@ -21,6 +21,7 @@ const {
     broadcastGroupUpdated,
     broadcastGroupDeleted,
 } = require("../utils/groupMessageEvents");
+const { queueGroupMessagePush } = require("../services/pushNotificationService");
 
 const removeChatAttachmentFile = (attachmentUrl) => {
     if (!attachmentUrl?.startsWith("/uploads/chat/")) return;
@@ -271,6 +272,13 @@ const sendGroupAttachment = async (req, res) => {
 
         const populated = await GroupMessage.findById(message._id).populate("sender", "-password");
         broadcastGroupMessage(populated, memberIdsOf(group));
+        queueGroupMessagePush({
+            memberIds: memberIdsOf(group),
+            senderId: req.user._id,
+            groupId: group._id,
+            groupName: group.name,
+            message: populated,
+        }).catch(() => {});
         return res.status(201).json({ message: "Attachment sent.", data: populated });
     } catch (error) {
         return res.status(500).json({ message: error.message || "Could not send attachment." });

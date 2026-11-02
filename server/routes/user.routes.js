@@ -12,6 +12,8 @@ const {
     getProfileController,
     updateProfileController,
     updateNotificationPreferences,
+    registerE2eePublicKey,
+    getPeerE2eePublicKey,
 } = require("../controller/user.controller.js");
 const {
     sendFriendRequest,
@@ -67,6 +69,8 @@ router.post("/logout", authMiddleware, requireSession, logoutController);
 
 router.get("/profile", authMiddleware, requireSession, getProfileController);
 router.patch("/profile/notifications", ...chatGuard, updateNotificationPreferences);
+router.put("/profile/e2ee-key", ...chatGuard, registerE2eePublicKey);
+router.get("/users/:userId/e2ee-key", ...chatGuard, getPeerE2eePublicKey);
 router.patch("/profile", authMiddleware, requireSession, (req, res, next) => {
     uploadProfileImages(req, res, (error) => {
         if (error) {

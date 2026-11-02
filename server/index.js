@@ -5,6 +5,8 @@ const { Server } = require("socket.io");
 const jwt = require("jsonwebtoken");
 const cookie = require("cookie");
 const { setMessageIo, broadcastMessage, createTextMessage } = require("./utils/messageEvents");
+const { setDeliveryIo, markMessagesDelivered, markConversationRead } = require("./utils/messageDelivery");
+const { setGroupDeliveryIo, markGroupMessagesDelivered, markGroupMessagesRead } = require("./utils/groupMessageDelivery");
 const {
     setGroupMessageIo,
     createGroupTextMessage,
@@ -19,6 +21,7 @@ const {
     handleSocketDisconnect,
 } = require("./utils/realtime");
 const { cancelUnreadEmailDigest } = require("./services/unreadEmailNotificationService");
+const { queueGroupMessagePush } = require("./services/pushNotificationService");
 
 const app = require("./app");
 const connectToDatabase = require("./config/db");
@@ -64,6 +67,8 @@ io.use(async (socket, next) => {
 });
 
 setMessageIo(io);
+setDeliveryIo(io);
+setGroupDeliveryIo(io);
 setGroupMessageIo(io);
 setSocialIo(io);
 setRealtimeIo(io);
@@ -81,13 +86,31 @@ io.on("connection", async (socket) => {
         console.error("Presence sync failed:", error.message);
     }
 
-    socket.on("message:send", async ({ receiverId, text }, acknowledge) => {
+    socket.on("message:send", async ({ receiverId, text, isEncrypted }, acknowledge) => {
         try {
-            const message = await createTextMessage(socket.user.id, receiverId, text);
+            const message = await createTextMessage(socket.user.id, receiverId, text, { isEncrypted });
             broadcastMessage(message);
             acknowledge?.({ ok: true, data: message });
         } catch (error) {
             acknowledge?.({ ok: false, message: error.message || "Message could not be sent." });
+        }
+    });
+
+    socket.on("message:delivered", async ({ messageIds }, acknowledge) => {
+        try {
+            await markMessagesDelivered(socket.user.id, messageIds);
+            acknowledge?.({ ok: true });
+        } catch (error) {
+            acknowledge?.({ ok: false, message: error.message || "Could not update delivery." });
+        }
+    });
+
+    socket.on("message:read", async ({ peerId, messageIds }, acknowledge) => {
+        try {
+            await markConversationRead(socket.user.id, peerId, messageIds);
+            acknowledge?.({ ok: true });
+        } catch (error) {
+            acknowledge?.({ ok: false, message: error.message || "Could not update read status." });
         }
     });
 
@@ -109,13 +132,38 @@ io.on("connection", async (socket) => {
     socket.on("group:message:send", async ({ groupId, text }, acknowledge) => {
         try {
             const message = await createGroupTextMessage(socket.user.id, groupId, text);
-            const group = await Group.findById(groupId).select("members");
+            const group = await Group.findById(groupId).select("members name");
             const memberIds = group?.members?.map((id) => String(id)) || [];
             const populated = await GroupMessage.findById(message._id).populate("sender", "-password");
             broadcastGroupMessage(populated, memberIds);
+            queueGroupMessagePush({
+                memberIds,
+                senderId: socket.user.id,
+                groupId,
+                groupName: group?.name,
+                message: populated,
+            }).catch(() => {});
             acknowledge?.({ ok: true, data: populated });
         } catch (error) {
             acknowledge?.({ ok: false, message: error.message || "Message could not be sent." });
+        }
+    });
+
+    socket.on("group:message:delivered", async ({ groupId, messageIds }, acknowledge) => {
+        try {
+            await markGroupMessagesDelivered(socket.user.id, groupId, messageIds);
+            acknowledge?.({ ok: true });
+        } catch (error) {
+            acknowledge?.({ ok: false, message: error.message || "Could not update delivery." });
+        }
+    });
+
+    socket.on("group:message:read", async ({ groupId, messageIds }, acknowledge) => {
+        try {
+            await markGroupMessagesRead(socket.user.id, groupId, messageIds);
+            acknowledge?.({ ok: true });
+        } catch (error) {
+            acknowledge?.({ ok: false, message: error.message || "Could not update read status." });
         }
     });
 

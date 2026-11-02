@@ -5,8 +5,10 @@ import UserProvider from "./context/UserContext";
 import ProfileSheetProvider from "./context/ProfileSheetContext";
 import { MobilePageHeaderProvider } from "./context/MobilePageHeaderContext";
 import RealtimeProvider from "./context/RealtimeContext";
+import GroupDeliveryProvider from "./context/GroupDeliveryContext";
 import { NotificationPanelHost } from "./components/NotificationBell";
 import AppAmbient from "./components/AppAmbient";
+import InstallChatMe from "./components/InstallChatMe";
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import "./App.css";
@@ -20,9 +22,11 @@ const App = () => {
       <AppAmbient />
       <UserProvider>
         <RealtimeProvider>
+          <GroupDeliveryProvider>
           <ProfileSheetProvider>
             <MobilePageHeaderProvider>
               <Nav />
+              <InstallChatMe />
               <NotificationPanelHost />
             </MobilePageHeaderProvider>
             <ToastContainer
@@ -32,6 +36,7 @@ const App = () => {
               progressClassName="crud-chat-toast__progress"
             />
           </ProfileSheetProvider>
+          </GroupDeliveryProvider>
         </RealtimeProvider>
       </UserProvider>
     </BrowserRouter>

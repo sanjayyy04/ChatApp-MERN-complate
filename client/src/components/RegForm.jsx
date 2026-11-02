@@ -7,6 +7,10 @@ import { UserContext } from "../context/UserContext";
 import { API_URL } from "../api";
 import { setAuthToken } from "../services/authToken";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import {
+  validateLoginForm,
+  validateRegistrationForm,
+} from "../utils/authValidation";
 
 const COUNTRY_CODES = [
   { code: "91", label: "India (+91)" },
@@ -32,6 +36,7 @@ const RegForm = () => {
   const [formData, setFormData] = useState(emptyForm);
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({});
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const redirectPath = searchParams.get("redirect") || "/chats";
@@ -39,10 +44,29 @@ const RegForm = () => {
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
+    setFieldErrors((prev) => {
+      if (!prev[name]) return prev;
+      const next = { ...prev };
+      delete next[name];
+      return next;
+    });
+  };
+
+  const fieldError = (name) => fieldErrors[name];
+
+  const renderFieldError = (name) => {
+    const message = fieldError(name);
+    if (!message) return null;
+    return (
+      <p className="crud-chat-auth-form__field-error" role="alert">
+        {message}
+      </p>
+    );
   };
 
   const toggleRegisterMode = () => {
     setIsRegistering((current) => !current);
+    setFieldErrors({});
     setFormData((prev) => ({
       ...emptyForm,
       countryCode: prev.countryCode || "91",
@@ -76,7 +100,13 @@ const RegForm = () => {
       navigate(safeRedirect, { replace: true });
     } catch (error) {
       const status = error.response?.status;
-      if (status === 404) {
+      if (status === 429) {
+        const wait = error.response?.data?.retryAfterSeconds;
+        toast.error(
+          error.response?.data?.message
+            || (wait ? `Too many attempts. Wait ${wait}s and try again.` : "Too many attempts. Try again later."),
+        );
+      } else if (status === 404) {
         toast.error("Auth API not found. Restart the server (port 3000) so /api/auth routes load.");
       } else {
         toast.error(error.response?.data?.message || "Registration failed");
@@ -106,7 +136,13 @@ const RegForm = () => {
       const safeRedirect = redirectPath.startsWith("/") ? redirectPath : "/chats";
       navigate(safeRedirect, { replace: true });
     } catch (error) {
-      if (error.response?.status === 404) {
+      if (error.response?.status === 429) {
+        const wait = error.response?.data?.retryAfterSeconds;
+        toast.error(
+          error.response?.data?.message
+            || (wait ? `Too many attempts. Wait ${wait}s and try again.` : "Too many attempts. Try again later."),
+        );
+      } else if (error.response?.status === 404) {
         toast.error("Auth API not found. Restart the server on port 3000.");
       } else {
         toast.error(error.response?.data?.message || "Login failed");
@@ -118,6 +154,15 @@ const RegForm = () => {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    const errors = isRegistering
+      ? validateRegistrationForm(formData)
+      : validateLoginForm(formData);
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      toast.error("Please fix the highlighted fields.");
+      return;
+    }
+    setFieldErrors({});
     if (isRegistering) {
       await handleRegister();
     } else {
@@ -141,32 +186,38 @@ const RegForm = () => {
           <>
             <input
               type="text"
-              className="form-control crud-chat-auth-form__input mb-3"
+              className={`form-control crud-chat-auth-form__input mb-1${fieldError("userName") ? " crud-chat-auth-form__input--invalid" : ""}`}
               name="userName"
               placeholder="Username"
               value={formData.userName}
               onChange={handleChange}
+              aria-invalid={Boolean(fieldError("userName"))}
               required
             />
+            {renderFieldError("userName")}
             <input
               type="text"
-              className="form-control crud-chat-auth-form__input mb-3"
+              className={`form-control crud-chat-auth-form__input mb-1 mt-3${fieldError("name") ? " crud-chat-auth-form__input--invalid" : ""}`}
               name="name"
               placeholder="Full name"
               value={formData.name}
               onChange={handleChange}
+              aria-invalid={Boolean(fieldError("name"))}
               required
             />
+            {renderFieldError("name")}
             <input
               type="email"
-              className="form-control crud-chat-auth-form__input mb-3"
+              className={`form-control crud-chat-auth-form__input mb-1 mt-3${fieldError("email") ? " crud-chat-auth-form__input--invalid" : ""}`}
               name="email"
               placeholder="Email"
               value={formData.email}
               onChange={handleChange}
+              aria-invalid={Boolean(fieldError("email"))}
               required
             />
-            <div className="crud-chat-auth-form__phone-row mb-3">
+            {renderFieldError("email")}
+            <div className="crud-chat-auth-form__phone-row mb-1 mt-3">
               <select
                 className="form-select crud-chat-auth-form__country"
                 name="countryCode"
@@ -182,47 +233,57 @@ const RegForm = () => {
               </select>
               <input
                 type="tel"
-                className="form-control crud-chat-auth-form__input crud-chat-auth-form__phone"
+                className={`form-control crud-chat-auth-form__input crud-chat-auth-form__phone${fieldError("phone") ? " crud-chat-auth-form__input--invalid" : ""}`}
                 name="phone"
                 placeholder="Mobile number"
                 value={formData.phone}
                 onChange={handleChange}
+                aria-invalid={Boolean(fieldError("phone"))}
                 required
                 inputMode="numeric"
               />
             </div>
+            {renderFieldError("phone")}
             <input
               type={showPassword ? "text" : "password"}
-              className="form-control crud-chat-auth-form__input mb-3"
+              className={`form-control crud-chat-auth-form__input mb-1 mt-3${fieldError("password") ? " crud-chat-auth-form__input--invalid" : ""}`}
               name="password"
-              placeholder="Password (min. 8 characters)"
+              placeholder="Password (8+ chars, letter and number)"
               value={formData.password}
               onChange={handleChange}
+              aria-invalid={Boolean(fieldError("password"))}
               minLength={8}
+              maxLength={128}
               required
             />
+            {renderFieldError("password")}
           </>
         ) : (
           <>
             <input
-              className="form-control crud-chat-auth-form__input mb-3"
+              className={`form-control crud-chat-auth-form__input mb-1${fieldError("identifier") ? " crud-chat-auth-form__input--invalid" : ""}`}
               type="text"
               name="identifier"
               placeholder="Email or mobile number"
               value={formData.identifier}
               onChange={handleChange}
               autoComplete="username"
+              aria-invalid={Boolean(fieldError("identifier"))}
               required
             />
+            {renderFieldError("identifier")}
             <div className="crud-chat-password-wrap">
               <input
-                className="form-control crud-chat-auth-form__input mb-3"
+                className={`form-control crud-chat-auth-form__input mb-1${fieldError("password") ? " crud-chat-auth-form__input--invalid" : ""}`}
                 type={showPassword ? "text" : "password"}
                 name="password"
                 placeholder="Password"
                 value={formData.password}
                 onChange={handleChange}
                 autoComplete="current-password"
+                aria-invalid={Boolean(fieldError("password"))}
+                minLength={8}
+                maxLength={128}
                 required
               />
               <span
@@ -236,6 +297,7 @@ const RegForm = () => {
                 {showPassword ? <FaEyeLowVision /> : <FaEye />}
               </span>
             </div>
+            {renderFieldError("password")}
           </>
         )}
 

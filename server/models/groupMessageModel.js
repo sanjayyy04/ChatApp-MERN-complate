@@ -1,5 +1,11 @@
 const mongoose = require("mongoose");
 
+const groupReceiptSchema = new mongoose.Schema({
+    user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+    deliveredAt: { type: Date, default: null },
+    readAt: { type: Date, default: null },
+}, { _id: false });
+
 const groupMessageSchema = new mongoose.Schema({
     group: { type: mongoose.Schema.Types.ObjectId, ref: "Group", required: true },
     sender: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
@@ -9,6 +15,7 @@ const groupMessageSchema = new mongoose.Schema({
     attachmentName: { type: String, default: "" },
     attachmentMime: { type: String, default: "" },
     deletedFor: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+    receipts: { type: [groupReceiptSchema], default: [] },
 }, { timestamps: true });
 
 groupMessageSchema.pre("validate", function validateContent() {

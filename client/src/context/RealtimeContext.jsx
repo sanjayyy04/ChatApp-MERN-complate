@@ -12,6 +12,7 @@ import axios from "axios";
 import { UserContext } from "./UserContext";
 import { API_URL } from "../api";
 import { connectSocket } from "../services/socket";
+import { ackMessagesDelivered } from "../services/messageDelivery";
 
 export const RealtimeContext = createContext(null);
 
@@ -26,6 +27,7 @@ export const useRealtime = () => {
 const makeId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 
 const messagePreview = (message) => {
+  if (message.isEncrypted) return "Encrypted message";
   if (message.text?.trim()) return message.text.trim();
   const type = message.messageType || "text";
   if (type === "image") return "Sent a photo";
@@ -204,6 +206,9 @@ const RealtimeProvider = ({ children }) => {
           fromUser: friend,
           preview: messagePreview(message),
         });
+      }
+      if (!message.deliveredAt) {
+        ackMessagesDelivered([message._id]);
       }
     };
 

@@ -1,9 +1,20 @@
 const mongoose = require("mongoose");
 
+const pushSubscriptionSchema = new mongoose.Schema({
+    endpoint: { type: String, required: true },
+    keys: {
+        p256dh: { type: String, required: true },
+        auth: { type: String, required: true },
+    },
+    userAgent: { type: String, default: "" },
+    createdAt: { type: Date, default: Date.now },
+}, { _id: true });
+
 const notificationPreferencesSchema = new mongoose.Schema({
     emailSecurityAlerts: { type: Boolean, default: true },
     emailLoginAlerts: { type: Boolean, default: true },
     emailUnreadMessages: { type: Boolean, default: false },
+    pushMessages: { type: Boolean, default: true },
 }, { _id: false });
 
 const userSchema = new mongoose.Schema({
@@ -69,6 +80,10 @@ const userSchema = new mongoose.Schema({
         type: notificationPreferencesSchema,
         default: () => ({}),
     },
+    pushSubscriptions: {
+        type: [pushSubscriptionSchema],
+        default: [],
+    },
     bio: {
         type: String,
         default: "",
@@ -79,6 +94,11 @@ const userSchema = new mongoose.Schema({
         default: "",
     },
     coverImage: {
+        type: String,
+        default: "",
+    },
+    /** JWK JSON (public key only) for 1:1 E2EE */
+    e2eePublicKeyJwk: {
         type: String,
         default: "",
     },

@@ -74,7 +74,7 @@ const respondToRequest = async (req, res) => {
 };
 
 const getFriends = async (req, res) => {
-    const requests = await FriendRequest.find({ status: "accepted", $or: [{ from: req.user._id }, { to: req.user._id }] }).populate("from to", "userName name email avatar bio updatedAt");
+    const requests = await FriendRequest.find({ status: "accepted", $or: [{ from: req.user._id }, { to: req.user._id }] }).populate("from to", "userName name email avatar bio updatedAt e2eePublicKeyJwk");
     const friends = requests.map((request) => String(request.from._id) === String(req.user._id) ? request.to : request.from);
     return res.json({ data: friends });
 };

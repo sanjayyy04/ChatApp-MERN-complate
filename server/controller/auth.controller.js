@@ -2,6 +2,8 @@ const bcrypt = require("bcrypt");
 const User = require("../models/userModel");
 const { normalizePhone, normalizeLoginIdentifier } = require("../utils/phoneNormalize");
 const { hitRateLimit } = require("../utils/rateLimitStore");
+const { getClientIp, sendTooMany } = require("../middleware/authRateLimit");
+const { validateEmail, validatePassword, validateUserName } = require("../utils/authValidation");
 const {
     signSessionToken,
     setSessionCookie,
@@ -9,21 +11,36 @@ const {
 
 const genericAuthError = () => ({ message: "Invalid credentials." });
 
-const rateKey = (prefix, req, id) => `${prefix}:${req.ip}:${id || "anon"}`;
+const recordFailedLogin = (req, loginId) => {
+    const ip = getClientIp(req);
+    const idPart = loginId?.value ? String(loginId.value).slice(0, 120) : "unknown";
+    return hitRateLimit(`auth-login-fail:${ip}:${idPart}`, {
+        windowMs: 15 * 60 * 1000,
+        max: 8,
+    });
+};
 
 const register = async (req, res) => {
     try {
-        const limit = hitRateLimit(rateKey("register", req), { windowMs: 60_000, max: 5 });
-        if (limit.limited) {
-            return res.status(429).json({ message: "Too many registration attempts. Try again shortly." });
-        }
-
         const { userName, name, email, password, phone, countryCode } = req.body;
-        if (!userName?.trim() || !name?.trim() || !email?.trim() || !password || !phone) {
-            return res.status(400).json({ message: "All fields are required." });
+
+        const userNameErr = validateUserName(userName);
+        if (userNameErr) {
+            return res.status(400).json({ message: userNameErr });
         }
-        if (String(password).length < 8) {
-            return res.status(400).json({ message: "Password must be at least 8 characters." });
+        if (!name?.trim()) {
+            return res.status(400).json({ message: "Full name is required." });
+        }
+        const emailErr = validateEmail(email);
+        if (emailErr) {
+            return res.status(400).json({ message: emailErr });
+        }
+        const passwordErr = validatePassword(password);
+        if (passwordErr) {
+            return res.status(400).json({ message: passwordErr });
+        }
+        if (!phone) {
+            return res.status(400).json({ message: "Mobile number is required." });
         }
 
         const normalizedEmail = email.trim().toLowerCase();
@@ -70,15 +87,21 @@ const register = async (req, res) => {
 
 const login = async (req, res) => {
     try {
-        const limit = hitRateLimit(rateKey("login", req), { windowMs: 60_000, max: 10 });
-        if (limit.limited) {
-            return res.status(429).json({ message: "Too many login attempts. Try again shortly." });
-        }
-
         const { identifier, email, password } = req.body;
         const loginId = normalizeLoginIdentifier(identifier || email);
         if (!loginId.value || !password) {
             return res.status(400).json({ message: "Email or phone and password are required." });
+        }
+
+        if (loginId.type === "email") {
+            const emailErr = validateEmail(loginId.value);
+            if (emailErr) {
+                return res.status(400).json({ message: emailErr });
+            }
+        }
+
+        if (String(password).length < 8 || String(password).length > 128) {
+            return res.status(400).json({ message: "Password must be 8–128 characters." });
         }
 
         let existingUser = null;
@@ -88,13 +111,25 @@ const login = async (req, res) => {
             existingUser = await User.findOne({ phoneE164: loginId.value });
         }
 
-        if (!existingUser) {
+        const rejectLogin = () => {
+            const fail = recordFailedLogin(req, loginId);
+            if (fail.limited) {
+                return sendTooMany(
+                    res,
+                    "Too many failed login attempts. Try again later.",
+                    fail.retryAfterMs,
+                );
+            }
             return res.status(401).json(genericAuthError());
+        };
+
+        if (!existingUser) {
+            return rejectLogin();
         }
 
         const isMatch = await bcrypt.compare(password, existingUser.password);
         if (!isMatch) {
-            return res.status(401).json(genericAuthError());
+            return rejectLogin();
         }
 
         const sessionToken = signSessionToken(existingUser);

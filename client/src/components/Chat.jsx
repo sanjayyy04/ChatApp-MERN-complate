@@ -5,7 +5,7 @@ import { toast } from "react-toastify";
 import { UserContext } from "../context/UserContext";
 import { API_URL, fileUrl, userAvatarUrl } from "../api";
 import { connectSocket, emitSocket } from "../services/socket";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import MediaLightbox from "./MediaLightbox";
 import UsernameLink from "./UsernameLink";
 import { useProfileSheet } from "../context/ProfileSheetContext";
@@ -15,10 +15,25 @@ import { buildMessageTimeline, formatMessageTime } from "../utils/chatDates";
 import NotificationBell from "./NotificationBell";
 import UserSearchResults from "./UserSearchResults";
 import { useUserSearch } from "../hooks/useUserSearch";
+import {
+  canEncryptWithFriend,
+  decryptMessageForThread,
+  decryptMessagesForThread,
+  encryptFileForFriend,
+  encryptOutgoingText,
+} from "../services/e2ee/dmCrypto";
+import { useDecryptedAttachmentUrl } from "../hooks/useDecryptedAttachmentUrl";
+import {
+  ackConversationRead,
+  ackMessagesDelivered,
+  applyMessageStatusUpdates,
+  collectDeliveryAcks,
+  getOutboundDeliveryState,
+} from "../services/messageDelivery";
 
-const MessageBody = ({ message, onOpenImageClick, onOpenVideoClick, onOpenFileClick }) => {
+const MessageBody = ({ message, attachmentSrc, onOpenImageClick, onOpenVideoClick, onOpenFileClick }) => {
   const type = message.messageType || "text";
-  const attachmentSrc = fileUrl(message.attachmentUrl);
+  const mediaSrc = attachmentSrc || fileUrl(message.attachmentUrl);
 
   if (type === "video" && attachmentSrc) {
     return (
@@ -106,7 +121,10 @@ const useLongPress = (onLongPress) => {
 
 const ChatMessage = ({
   message,
+  friend,
+  userId,
   isSent,
+  deliveryState,
   isSelected,
   selectionActive,
   onLongPress,
@@ -116,7 +134,8 @@ const ChatMessage = ({
   onOpenFile,
 }) => {
   const longPress = useLongPress(onLongPress);
-  const attachmentSrc = fileUrl(message.attachmentUrl);
+  const resolvedAttachmentSrc = useDecryptedAttachmentUrl(message, friend, userId);
+  const attachmentSrc = resolvedAttachmentSrc || fileUrl(message.attachmentUrl);
 
   const onContextMenu = (event) => {
     event.preventDefault();
@@ -153,6 +172,7 @@ const ChatMessage = ({
       <div className="crud-chat-message__content">
         <MessageBody
           message={message}
+          attachmentSrc={attachmentSrc}
           onOpenImageClick={selectionActive ? undefined : openImage}
           onOpenVideoClick={selectionActive ? undefined : openVideo}
           onOpenFileClick={selectionActive ? undefined : openFile}
@@ -162,6 +182,15 @@ const ChatMessage = ({
           dateTime={message.createdAt || undefined}
         >
           {formatMessageTime(message.createdAt || message.updatedAt)}
+          {isSent && deliveryState ? (
+            <span
+              className={`crud-chat-message__ticks crud-chat-message__ticks--${deliveryState}`}
+              aria-label={`Message ${deliveryState}`}
+            >
+              <FiCheck aria-hidden="true" />
+              {deliveryState !== "sent" ? <FiCheck aria-hidden="true" /> : null}
+            </span>
+          ) : null}
         </time>
       </div>
     </div>
@@ -246,6 +275,7 @@ const Chat = () => {
   const [friendListQuery, setFriendListQuery] = useState("");
   const location = useLocation();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { closeProfile, openProfile, friendIds, pendingRequestIds, refreshSocialState } = useProfileSheet();
   const { results: peopleSearchResults, loading: peopleSearchLoading, error: peopleSearchError, minLength: peopleSearchMin } = useUserSearch(friendListQuery, {
     enabled: Boolean(user),
@@ -307,6 +337,16 @@ const Chat = () => {
   }, [closeProfile]);
 
   useEffect(() => {
+    const peerId = searchParams.get("peer");
+    if (peerId && friends.length) {
+      const match = friends.find((friend) => String(friend._id) === String(peerId));
+      if (match) {
+        closeProfile();
+        setSelectedFriend(match);
+        setSearchParams({}, { replace: true });
+        return;
+      }
+    }
     const person = location.state?.selectedFriend;
     if (person?._id) {
       closeProfile();
@@ -318,7 +358,7 @@ const Chat = () => {
       setSelectedFriend(null);
       navigate("/chats", { replace: true, state: null });
     }
-  }, [location.state, closeProfile, navigate]);
+  }, [location.state, closeProfile, navigate, searchParams, friends, setSearchParams]);
 
   useEffect(() => {
     setSelectedMessageIds([]);
@@ -438,21 +478,47 @@ const Chat = () => {
       return;
     }
     axios.get(`${API_URL}/api/messages/${selectedFriend._id}`, { withCredentials: true })
-      .then((response) => setMessages(response.data.data))
-      .catch((error) => toast.error(error.response?.data?.message || "Could not load messages."));
-  }, [selectedFriend]);
+      .then(async (response) => {
+        const raw = response.data.data || [];
+        const decrypted = user
+          ? await decryptMessagesForThread(user._id, selectedFriend, raw)
+          : raw;
+        setMessages(decrypted);
+        if (user) {
+          collectDeliveryAcks(decrypted, user._id, {
+            markRead: true,
+            peerId: selectedFriend._id,
+          });
+        }
+      })
+      .catch(() => toast.error("Could not load messages."));
+  }, [selectedFriend, user?._id]);
 
   useEffect(() => {
     if (!user) return;
     const socket = connectSocket();
-    const receiveMessage = (message) => {
+    const receiveMessage = async (message) => {
       const isOpenConversation = selectedFriend && (
         String(message.sender) === String(selectedFriend._id) ||
         String(message.receiver) === String(selectedFriend._id)
       );
       if (isOpenConversation) {
-        setMessages((current) => current.some((item) => item._id === message._id) ? current : [...current, message]);
+        const displayMessage = user
+          ? await decryptMessageForThread(user._id, selectedFriend, message)
+          : message;
+        setMessages((current) => (
+          current.some((item) => item._id === displayMessage._id)
+            ? current
+            : [...current, displayMessage]
+        ));
+        if (user && String(message.sender) === String(selectedFriend._id)) {
+          if (!message.deliveredAt) ackMessagesDelivered([message._id]);
+          if (!message.readAt) ackConversationRead(selectedFriend._id, [message._id]);
+        }
       }
+    };
+    const onMessageStatus = ({ updates }) => {
+      setMessages((current) => applyMessageStatusUpdates(current, updates));
     };
     const onMessageDeleted = ({ messageId }) => {
       const id = String(messageId);
@@ -461,9 +527,11 @@ const Chat = () => {
     };
 
     socket.on("message:new", receiveMessage);
+    socket.on("message:status", onMessageStatus);
     socket.on("message:deleted", onMessageDeleted);
     return () => {
       socket.off("message:new", receiveMessage);
+      socket.off("message:status", onMessageStatus);
       socket.off("message:deleted", onMessageDeleted);
     };
   }, [user, selectedFriend]);
@@ -476,33 +544,71 @@ const Chat = () => {
     });
   };
 
-  const sendMessage = (event) => {
+  const sendMessage = async (event) => {
     event.preventDefault();
-    if (!text.trim() || !selectedFriend) return;
-    emitSocket("message:send", { receiverId: selectedFriend._id, text }, (result) => {
-      if (!result?.ok) toast.error(result?.message || "Could not send message.");
-    });
+    if (!text.trim() || !selectedFriend || !user) return;
+    const outgoing = await encryptOutgoingText(user._id, selectedFriend, text.trim());
+    emitSocket(
+      "message:send",
+      {
+        receiverId: selectedFriend._id,
+        text: outgoing.text,
+        isEncrypted: outgoing.isEncrypted,
+      },
+      (result) => {
+        if (!result?.ok) toast.error(result?.message || "Could not send message.");
+      },
+    );
     setText("");
     emitTyping(false);
   };
 
   const uploadAttachment = async (file) => {
-    if (!file || !selectedFriend) return;
+    if (!file || !selectedFriend || !user) return;
     setUploading(true);
     try {
       const payload = new FormData();
-      payload.append("attachment", file);
-      if (text.trim()) payload.append("caption", text.trim());
+      const useEncryption = canEncryptWithFriend(selectedFriend);
+      let encryptedPack = null;
+      if (useEncryption) {
+        encryptedPack = await encryptFileForFriend(user._id, selectedFriend, file);
+      }
+
+      if (encryptedPack) {
+        payload.append("attachment", encryptedPack.blob, `${file.name}.enc`);
+        payload.append("isEncrypted", "true");
+        payload.append("originalMime", encryptedPack.originalMime);
+        payload.append("originalMessageType", encryptedPack.originalMessageType);
+      } else {
+        payload.append("attachment", file);
+      }
+
+      if (text.trim()) {
+        const caption = await encryptOutgoingText(user._id, selectedFriend, text.trim());
+        payload.append("caption", caption.text);
+        if (caption.isEncrypted) payload.append("captionEncrypted", "true");
+      }
+
       const response = await axios.post(
         `${API_URL}/api/messages/${selectedFriend._id}/attachment`,
         payload,
         { withCredentials: true, headers: { "Content-Type": "multipart/form-data" } },
       );
-      setMessages((current) => (
-        current.some((item) => item._id === response.data.data._id)
+      setMessages((current) => {
+        const created = response.data.data;
+        return current.some((item) => item._id === created._id)
           ? current
-          : [...current, response.data.data]
-      ));
+          : [...current, created];
+      });
+      if (response.data.data) {
+        decryptMessageForThread(user._id, selectedFriend, response.data.data)
+          .then((decrypted) => {
+            setMessages((current) => current.map((item) => (
+              String(item._id) === String(decrypted._id) ? decrypted : item
+            )));
+          })
+          .catch(() => {});
+      }
       setText("");
       toast.success("Attachment sent.");
     } catch (error) {
@@ -593,6 +699,8 @@ const Chat = () => {
     if (selectionActive) clearSelection();
     else closeThread();
   };
+
+  const threadEncrypted = selectedFriend ? canEncryptWithFriend(selectedFriend) : false;
 
   const messageTimeline = useMemo(() => buildMessageTimeline(messages), [messages]);
 
@@ -926,6 +1034,9 @@ const Chat = () => {
                       {!isUserTyping(selectedFriend._id) && isUserOnline(selectedFriend._id) && (
                         <span className="crud-chat-thread-header__name-muted">{selectedFriend.name}</span>
                       )}
+                      {threadEncrypted ? (
+                        <span className="crud-chat-thread-header__e2ee">End-to-end encrypted</span>
+                      ) : null}
                     </>
                   )}
                 </div>
@@ -951,7 +1062,14 @@ const Chat = () => {
                     <ChatMessage
                       key={item.id}
                       message={message}
+                      friend={selectedFriend}
+                      userId={user._id}
                       isSent={String(message.sender) === String(user._id)}
+                      deliveryState={
+                        String(message.sender) === String(user._id)
+                          ? getOutboundDeliveryState(message)
+                          : null
+                      }
                       isSelected={selectedMessageIds.includes(String(message._id))}
                       selectionActive={selectionActive}
                       onLongPress={() => startMessageSelection(message)}

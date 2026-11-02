@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="ChatMe">
+  <rect width="512" height="512" rx="112" fill="#0a1014"/>
+  <rect x="32" y="32" width="448" height="448" rx="96" fill="#111b21" stroke="#ffd60a" stroke-width="8"/>
+  <text x="256" y="290" text-anchor="middle" font-family="Segoe UI, system-ui, sans-serif" font-size="148" font-weight="700" fill="#ffd60a">CM</text>
+</svg>

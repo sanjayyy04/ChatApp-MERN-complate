@@ -1,7 +1,8 @@
 const user = require("../models/userModel.js");
 const { removeUploadedFile } = require("../middleware/upload.middleware.js");
 const { getAuthCookieOptions } = require("../utils/authCookie.js");
-const { broadcastProfileUpdated } = require("../utils/socialEvents.js");
+const { areFriends } = require("../utils/chat.js");
+const mongoose = require("mongoose");
 const { escapeRegex } = require("../utils/escapeRegex");
 const { PUBLIC_USER_SELECT, toPublicUser } = require("../utils/publicUser.js");
 
@@ -117,6 +118,7 @@ const logoutController = async (req, res) => {
 const getProfileController = (req, res) => {
     const data = req.user.toObject ? req.user.toObject() : { ...req.user };
     delete data.password;
+    delete data.pushSubscriptions;
     return res.status(200).json({
         message: "Profile fetched successfully",
         data,
@@ -171,6 +173,7 @@ const updateProfileController = async (req, res) => {
         await currentUser.save();
         const data = currentUser.toObject();
         delete data.password;
+        delete data.pushSubscriptions;
 
         broadcastProfileUpdated(currentUser).catch(() => {});
 
@@ -194,7 +197,7 @@ const deprecatedLegacyAuth = (req, res) => res.status(410).json({
 const updateNotificationPreferences = async (req, res) => {
     try {
         const prefs = req.body?.notificationPreferences || req.body;
-        const allowed = ["emailSecurityAlerts", "emailLoginAlerts", "emailUnreadMessages"];
+        const allowed = ["emailSecurityAlerts", "emailLoginAlerts", "emailUnreadMessages", "pushMessages"];
         const currentUser = await user.findById(req.user._id);
         if (!currentUser) {
             return res.status(404).json({ message: "User not found" });
@@ -210,12 +213,68 @@ const updateNotificationPreferences = async (req, res) => {
         await currentUser.save();
         const data = currentUser.toObject();
         delete data.password;
+        delete data.pushSubscriptions;
         return res.json({
             message: "Notification preferences updated.",
             data,
         });
     } catch (error) {
         return res.status(500).json({ message: "Could not update preferences." });
+    }
+};
+
+const parseJwkPayload = (value) => {
+    if (!value || typeof value !== "object") return null;
+    if (value.kty !== "EC" || !value.x || !value.y) return null;
+    return value;
+};
+
+const registerE2eePublicKey = async (req, res) => {
+    try {
+        const publicKeyJwk = parseJwkPayload(req.body?.publicKeyJwk || req.body);
+        if (!publicKeyJwk) {
+            return res.status(400).json({ message: "A valid EC public key (JWK) is required." });
+        }
+        const currentUser = await user.findById(req.user._id);
+        if (!currentUser) {
+            return res.status(404).json({ message: "User not found" });
+        }
+        currentUser.e2eePublicKeyJwk = JSON.stringify(publicKeyJwk);
+        await currentUser.save();
+        const data = currentUser.toObject();
+        delete data.password;
+        delete data.pushSubscriptions;
+        return res.json({
+            message: "Encryption key registered.",
+            data,
+        });
+    } catch (error) {
+        return res.status(500).json({ message: "Could not save encryption key." });
+    }
+};
+
+const getPeerE2eePublicKey = async (req, res) => {
+    try {
+        const { userId } = req.params;
+        if (!mongoose.isValidObjectId(userId)) {
+            return res.status(400).json({ message: "Invalid user." });
+        }
+        if (!(await areFriends(req.user._id, userId))) {
+            return res.status(403).json({ message: "You can only fetch keys for friends." });
+        }
+        const peer = await user.findById(userId).select("e2eePublicKeyJwk");
+        if (!peer?.e2eePublicKeyJwk) {
+            return res.json({ data: { publicKeyJwk: null } });
+        }
+        let publicKeyJwk = null;
+        try {
+            publicKeyJwk = JSON.parse(peer.e2eePublicKeyJwk);
+        } catch {
+            publicKeyJwk = null;
+        }
+        return res.json({ data: { publicKeyJwk } });
+    } catch (error) {
+        return res.status(500).json({ message: "Could not load encryption key." });
     }
 };
 
@@ -230,4 +289,6 @@ module.exports = {
     getProfileController,
     updateProfileController,
     updateNotificationPreferences,
+    registerE2eePublicKey,
+    getPeerE2eePublicKey,
 };

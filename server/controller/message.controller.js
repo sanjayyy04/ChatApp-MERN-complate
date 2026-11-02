@@ -5,6 +5,7 @@ const Message = require("../models/messageModel");
 const { areFriends } = require("../utils/chat");
 const { broadcastMessage, broadcastMessageDeleted } = require("../utils/messageEvents");
 const { queueUnreadMessageEmail } = require("../services/unreadEmailNotificationService");
+const { queueDirectMessagePush } = require("../services/pushNotificationService");
 
 const removeChatAttachmentFile = (attachmentUrl) => {
     if (!attachmentUrl?.startsWith("/uploads/chat/")) return;
@@ -41,22 +42,40 @@ const sendChatAttachment = async (req, res) => {
             return res.status(403).json({ message: "You can only chat with accepted friends." });
         }
 
+        const isEncrypted = req.body.isEncrypted === "true" || req.body.isEncrypted === true;
         let messageType = "file";
-        if (req.file.mimetype.startsWith("image/")) messageType = "image";
-        else if (req.file.mimetype.startsWith("video/")) messageType = "video";
+        let attachmentMime = req.file.mimetype;
+
+        if (isEncrypted) {
+            const originalType = String(req.body.originalMessageType || "file");
+            messageType = ["image", "video", "file"].includes(originalType) ? originalType : "file";
+            attachmentMime = String(req.body.originalMime || "application/octet-stream");
+        } else if (req.file.mimetype.startsWith("image/")) {
+            messageType = "image";
+        } else if (req.file.mimetype.startsWith("video/")) {
+            messageType = "video";
+        }
+
+        let caption = String(req.body.caption || "").trim();
+        const captionEncrypted = req.body.captionEncrypted === "true" || req.body.captionEncrypted === true;
+        if (caption && !captionEncrypted && !isEncrypted) {
+            caption = caption.slice(0, 2000);
+        }
 
         const message = await Message.create({
             sender: req.user._id,
             receiver: otherUserId,
-            text: String(req.body.caption || "").trim().slice(0, 2000),
+            text: caption,
+            isEncrypted: isEncrypted || captionEncrypted,
             messageType,
             attachmentUrl: `/uploads/chat/${req.file.filename}`,
-            attachmentName: req.file.originalname,
-            attachmentMime: req.file.mimetype,
+            attachmentName: req.file.originalname || "attachment.enc",
+            attachmentMime,
         });
 
         broadcastMessage(message);
         queueUnreadMessageEmail(String(otherUserId), String(req.user._id)).catch(() => {});
+        queueDirectMessagePush(otherUserId, req.user._id, message).catch(() => {});
         return res.status(201).json({ message: "Attachment sent.", data: message });
     } catch (error) {
         return res.status(500).json({

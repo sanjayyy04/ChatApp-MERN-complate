@@ -2,6 +2,7 @@ import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } 
 import axios from "axios";
 import {
   FiArrowLeft,
+  FiCheck,
   FiPlus,
   FiSearch,
   FiSend,
@@ -9,7 +10,7 @@ import {
   FiUsers,
 } from "react-icons/fi";
 import { toast } from "react-toastify";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { UserContext } from "../context/UserContext";
 import { API_URL } from "../api";
 import { connectSocket, emitSocket } from "../services/socket";
@@ -19,6 +20,12 @@ import CreateGroupModal from "./CreateGroupModal";
 import GroupSettingsModal from "./GroupSettingsModal";
 import GroupInviteModal from "./GroupInviteModal";
 import UsernameLink from "./UsernameLink";
+import { useGroupDelivery } from "../context/GroupDeliveryContext";
+import {
+  applyGroupMessageStatusUpdates,
+  collectGroupDeliveryAcks,
+  getGroupOutboundDeliveryState,
+} from "../services/groupMessageDelivery";
 
 /** Resolve sender for group bubbles (populated sender or member list fallback). */
 const resolveGroupMessageSender = (message, currentUser, groupMembers = []) => {
@@ -43,9 +50,11 @@ const resolveGroupMessageSender = (message, currentUser, groupMembers = []) => {
 
 const GroupChat = () => {
   const { user } = useContext(UserContext);
+  const { setActiveGroupId } = useGroupDelivery();
   const { openProfile } = useProfileSheet();
   const location = useLocation();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [groups, setGroups] = useState([]);
   const [selectedGroup, setSelectedGroup] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -66,6 +75,13 @@ const GroupChat = () => {
   const [inviteJoining, setInviteJoining] = useState(false);
   const [inviteError, setInviteError] = useState("");
   const messagesEndRef = useRef(null);
+  const selectedGroupRef = useRef(selectedGroup);
+  selectedGroupRef.current = selectedGroup;
+
+  useEffect(() => {
+    setActiveGroupId(selectedGroup?._id || null);
+    return () => setActiveGroupId(null);
+  }, [selectedGroup?._id, setActiveGroupId]);
 
   const clearInviteQuery = useCallback(() => {
     navigate("/groups", { replace: true });
@@ -172,6 +188,15 @@ const GroupChat = () => {
   };
 
   useEffect(() => {
+    const queryGroupId = searchParams.get("group");
+    if (queryGroupId && groups.length) {
+      const match = groups.find((g) => String(g._id) === String(queryGroupId));
+      if (match) {
+        setSelectedGroup(match);
+        setSearchParams({}, { replace: true });
+        return;
+      }
+    }
     if (location.state?.resetGroup) {
       setSelectedGroup(null);
       navigate("/groups", { replace: true, state: null });
@@ -182,7 +207,7 @@ const GroupChat = () => {
       if (match) setSelectedGroup(match);
       navigate("/groups", { replace: true, state: null });
     }
-  }, [location.state, groups, navigate]);
+  }, [location.state, groups, navigate, searchParams, setSearchParams]);
 
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 899px)");
@@ -201,10 +226,20 @@ const GroupChat = () => {
     if (!user) return undefined;
     const socket = connectSocket();
     const onGroupMessage = (message) => {
-      if (!selectedGroup || String(message.group) !== String(selectedGroup._id)) return;
+      if (!selectedGroupRef.current || String(message.group) !== String(selectedGroupRef.current._id)) {
+        return;
+      }
       setMessages((current) => (
         current.some((item) => String(item._id) === String(message._id)) ? current : [...current, message]
       ));
+    };
+    const onGroupMessageStatus = ({ updates }) => {
+      if (!updates?.length) return;
+      const openGroup = selectedGroupRef.current;
+      if (!openGroup) return;
+      const inGroup = updates.some((item) => String(item.groupId) === String(openGroup._id));
+      if (!inGroup) return;
+      setMessages((current) => applyGroupMessageStatusUpdates(current, updates));
     };
     const onGroupUpdated = () => {
       loadGroups().then((list) => {
@@ -222,14 +257,16 @@ const GroupChat = () => {
       }
     };
     socket.on("group:message:new", onGroupMessage);
+    socket.on("group:message:status", onGroupMessageStatus);
     socket.on("group:updated", onGroupUpdated);
     socket.on("group:deleted", onGroupDeleted);
     return () => {
       socket.off("group:message:new", onGroupMessage);
+      socket.off("group:message:status", onGroupMessageStatus);
       socket.off("group:updated", onGroupUpdated);
       socket.off("group:deleted", onGroupDeleted);
     };
-  }, [user, selectedGroup, loadGroups]);
+  }, [user, loadGroups]);
 
   useEffect(() => {
     if (!selectedGroup) {
@@ -238,9 +275,15 @@ const GroupChat = () => {
     }
     axios
       .get(`${API_URL}/api/groups/${selectedGroup._id}/messages`, { withCredentials: true })
-      .then((response) => setMessages(response.data.data))
+      .then((response) => {
+        const loaded = response.data.data || [];
+        setMessages(loaded);
+        if (user) {
+          collectGroupDeliveryAcks(loaded, user._id, selectedGroup._id, { markRead: true });
+        }
+      })
       .catch(() => toast.error("Could not load group messages."));
-  }, [selectedGroup?._id]);
+  }, [selectedGroup?._id, user?._id]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -279,6 +322,7 @@ const GroupChat = () => {
 
   const isAdmin = selectedGroup && String(selectedGroup.admin._id || selectedGroup.admin) === String(user?._id);
   const canSend = selectedGroup && (isAdmin || !selectedGroup.onlyAdminCanSend);
+  const memberCount = selectedGroup?.members?.length || 0;
   const timeline = useMemo(() => buildMessageTimeline(messages), [messages]);
   const threadOpen = Boolean(selectedGroup);
 
@@ -612,6 +656,9 @@ const GroupChat = () => {
                     (() => {
                       const message = item.message;
                       const isSent = String(message.sender._id || message.sender) === String(user._id);
+                      const deliveryState = isSent
+                        ? getGroupOutboundDeliveryState(message, user._id, memberCount)
+                        : null;
                       const sender = resolveGroupMessageSender(
                         message,
                         user,
@@ -641,6 +688,15 @@ const GroupChat = () => {
                             {message.text ? <p>{message.text}</p> : null}
                             <time className="crud-chat-message__time" dateTime={message.createdAt}>
                               {formatMessageTime(message.createdAt)}
+                              {deliveryState ? (
+                                <span
+                                  className={`crud-chat-message__ticks crud-chat-message__ticks--${deliveryState}`}
+                                  aria-label={`Message ${deliveryState}`}
+                                >
+                                  <FiCheck aria-hidden="true" />
+                                  {deliveryState !== "sent" ? <FiCheck aria-hidden="true" /> : null}
+                                </span>
+                              ) : null}
                             </time>
                           </div>
                         </div>

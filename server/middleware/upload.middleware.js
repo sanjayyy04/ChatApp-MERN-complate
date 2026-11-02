@@ -41,12 +41,19 @@ const chatStorage = multer.diskStorage({
         cb(null, directory);
     },
     filename: (req, file, cb) => {
-        const extension = path.extname(file.originalname).toLowerCase() || "";
+        const encryptedUpload = req.body?.isEncrypted === "true" || req.body?.isEncrypted === true;
+        const extension = encryptedUpload
+            ? ".enc"
+            : (path.extname(file.originalname).toLowerCase() || "");
         cb(null, `${req.user._id}-${Date.now()}${extension}`);
     },
 });
 
 const chatFileFilter = (req, file, cb) => {
+    const encryptedUpload = req.body?.isEncrypted === "true" || req.body?.isEncrypted === true;
+    if (encryptedUpload && file.mimetype === "application/octet-stream") {
+        return cb(null, true);
+    }
     const allowed = new Set([
         "image/jpeg",
         "image/png",
