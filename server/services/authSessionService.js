@@ -1,7 +1,7 @@
 const jwt = require("jsonwebtoken");
 const { getAuthCookieOptions } = require("../utils/authCookie.js");
 
-const SESSION_EXPIRES = "7d";
+const SESSION_EXPIRES = "30d";
 
 const signSessionToken = (user) => jwt.sign(
     {

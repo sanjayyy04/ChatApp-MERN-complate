@@ -3,6 +3,11 @@ import axios from "axios";
 import {
   FiCamera,
   FiLogOut,
+  FiLock,
+  FiMoon,
+  FiShield,
+  FiSun,
+  FiUser,
 } from "react-icons/fi";
 import { UserContext } from "../context/UserContext";
 import { API_URL, userAvatarUrl } from "../api";
@@ -11,16 +16,32 @@ import MediaLightbox from "../components/MediaLightbox";
 import ProfileFriendsSection from "../components/ProfileFriendsSection";
 import { APP_DEFAULT_STATUS } from "../constants/app";
 import { useMobilePageHeader } from "../context/MobilePageHeaderContext";
+import { useTheme } from "../context/ThemeContext";
 import {
   disablePushOnThisDevice,
   getPushPermission,
   isPushSupported,
   syncPushSubscription,
 } from "../services/pushNotifications";
+import {
+  isE2eeEnabled,
+  setE2eeEnabled as saveE2eePreference,
+  ensureLocalE2eeKeys,
+} from "../services/e2ee/dmCrypto";
+
+const settingsSections = [
+  { id: "profile", label: "Profile", title: "Profile settings", icon: FiUser },
+  { id: "appearance", label: "Appearance", title: "Appearance", icon: FiSun },
+  { id: "privacy", label: "Privacy & security", title: "Privacy & security", icon: FiShield },
+];
 
 const Profile = () => {
   const { user, setUser, authLoading, logout } = useContext(UserContext);
+  const { theme, setTheme } = useTheme();
   const { setHeaderActions } = useMobilePageHeader();
+  const [activeSettingsSection, setActiveSettingsSection] = useState("profile");
+  const [, setE2eePreferenceVersion] = useState(0);
+  const [e2eeSaving, setE2eeSaving] = useState(false);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
@@ -38,6 +59,7 @@ const Profile = () => {
   const [pushBusy, setPushBusy] = useState(false);
   const pushSupported = isPushSupported();
   const pushPermission = pushSupported ? getPushPermission() : "unsupported";
+  const e2eeEnabled = user ? isE2eeEnabled(user._id) : false;
 
   useEffect(() => {
     if (!user || editing) return;
@@ -64,7 +86,7 @@ const Profile = () => {
   }, [editing]);
 
   useEffect(() => {
-    if (editing) {
+    if (editing || activeSettingsSection !== "profile") {
       setHeaderActions(null);
       return undefined;
     }
@@ -78,7 +100,7 @@ const Profile = () => {
       </button>,
     );
     return () => setHeaderActions(null);
-  }, [editing, setHeaderActions]);
+  }, [activeSettingsSection, editing, setHeaderActions]);
 
   const onAvatarChange = (event) => {
     const file = event.target.files?.[0];
@@ -91,6 +113,35 @@ const Profile = () => {
     setEditing(false);
     setAvatarFile(null);
     if (user) setAvatarPreview(userAvatarUrl(user));
+  };
+
+  const selectSettingsSection = (section) => {
+    if (section !== "profile" && editing) cancelEdit();
+    setActiveSettingsSection(section);
+  };
+
+  const updateE2eePreference = async (enabled) => {
+    setE2eeSaving(true);
+    try {
+      if (enabled) {
+        const publicKeyJwk = await ensureLocalE2eeKeys();
+        if (!publicKeyJwk) {
+          throw new Error("End-to-end encryption is not available in this browser.");
+        }
+        await axios.put(
+          `${API_URL}/api/profile/e2ee-key`,
+          { publicKeyJwk },
+          { withCredentials: true },
+        );
+      }
+      saveE2eePreference(user._id, enabled);
+      setE2eePreferenceVersion((version) => version + 1);
+      toast.success(enabled ? "End-to-end encryption enabled." : "End-to-end encryption disabled.");
+    } catch (error) {
+      toast.error(error.response?.data?.message || error.message || "Could not update encryption settings.");
+    } finally {
+      setE2eeSaving(false);
+    }
   };
 
   const saveProfile = async (event) => {
@@ -186,6 +237,8 @@ const Profile = () => {
 
   const statusLine = user.bio?.trim() || APP_DEFAULT_STATUS;
   const prefs = user.notificationPreferences || {};
+  const activeSection = settingsSections.find((section) => section.id === activeSettingsSection);
+  const settingsTitle = editing ? "Edit profile" : activeSection?.title || "Profile settings";
 
   return (
     <div className="crud-chat-page-wrap">
@@ -201,9 +254,18 @@ const Profile = () => {
               <span>{statusLine}</span>
             </div>
           </div>
-          <button type="button" className="crud-chat-settings-nav__item crud-chat-settings-nav__item--active">
-            Profile
-          </button>
+          {settingsSections.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              className={`crud-chat-settings-nav__item${activeSettingsSection === id ? " crud-chat-settings-nav__item--active" : ""}`}
+              aria-current={activeSettingsSection === id ? "page" : undefined}
+              onClick={() => selectSettingsSection(id)}
+            >
+              <Icon aria-hidden="true" />
+              <span>{label}</span>
+            </button>
+          ))}
           <button
             type="button"
             className="crud-chat-settings-nav__item crud-chat-settings-nav__item--danger"
@@ -223,7 +285,7 @@ const Profile = () => {
           />
 
           <header className="crud-chat-profile-desktop-bar">
-            <h1>{editing ? "Edit profile" : "Profile"}</h1>
+            <h1>{settingsTitle}</h1>
             {editing ? (
               <div className="crud-chat-profile-desktop-bar__actions">
                 <button type="button" className="crud-chat-profile-toolbar__text" onClick={cancelEdit} disabled={saving}>
@@ -238,7 +300,7 @@ const Profile = () => {
                   {saving ? "Saving…" : "Save"}
                 </button>
               </div>
-            ) : (
+            ) : activeSettingsSection === "profile" ? (
               <button
                 type="button"
                 className="crud-chat-profile-desktop-bar__edit"
@@ -246,7 +308,7 @@ const Profile = () => {
               >
                 Edit profile
               </button>
-            )}
+            ) : null}
           </header>
 
           <header
@@ -270,20 +332,39 @@ const Profile = () => {
             ) : (
               <>
                 <span className="crud-chat-profile-toolbar__spacer" aria-hidden="true" />
-                <h1 className="crud-chat-profile-toolbar__title">Profile</h1>
-                <button
-                  type="button"
-                  className="crud-chat-profile-toolbar__text crud-chat-profile-toolbar__text--accent crud-chat-profile-toolbar__text--desktop-only"
-                  onClick={() => setEditing(true)}
-                >
-                  Edit
-                </button>
+                <h1 className="crud-chat-profile-toolbar__title">{settingsTitle}</h1>
+                {activeSettingsSection === "profile" ? (
+                  <button
+                    type="button"
+                    className="crud-chat-profile-toolbar__text crud-chat-profile-toolbar__text--accent crud-chat-profile-toolbar__text--desktop-only"
+                    onClick={() => setEditing(true)}
+                  >
+                    Edit
+                  </button>
+                ) : <span className="crud-chat-profile-toolbar__spacer" aria-hidden="true" />}
               </>
             )}
           </header>
 
+          <nav className="crud-chat-settings-mobile-nav" aria-label="Settings sections">
+            {settingsSections.map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                className={`crud-chat-settings-mobile-nav__item${activeSettingsSection === id ? " crud-chat-settings-mobile-nav__item--active" : ""}`}
+                aria-current={activeSettingsSection === id ? "page" : undefined}
+                onClick={() => selectSettingsSection(id)}
+              >
+                <Icon aria-hidden="true" />
+                <span>{label}</span>
+              </button>
+            ))}
+          </nav>
+
           <div className="crud-chat-profile-scroll">
           <form className="crud-chat-profile" onSubmit={saveProfile}>
+            {activeSettingsSection === "profile" && (
+              <>
             <input
               ref={avatarInputRef}
               type="file"
@@ -297,7 +378,11 @@ const Profile = () => {
                 type="button"
                 className="crud-chat-profile-hero"
                 onClick={() => {
-                  if (editing) avatarInputRef.current?.click();
+                  if (editing) {
+                    if (window.confirm("ChatMe can only access the image you choose for your profile picture. Continue?")) {
+                      avatarInputRef.current?.click();
+                    }
+                  }
                   else setLightbox({ src: avatarPreview, alt: `${user.userName} profile` });
                 }}
               >
@@ -404,10 +489,78 @@ const Profile = () => {
                   </div>
                 </section>
 
-                <p className="crud-chat-profile-section-label">Notifications</p>
+                <ProfileFriendsSection />
+
+                <section className="crud-chat-profile-section crud-chat-profile-section--mobile-logout">
+                  <button type="button" className="crud-chat-profile-link crud-chat-profile-link--danger" onClick={logout}>
+                    <FiLogOut aria-hidden="true" />
+                    <span className="crud-chat-profile-link__label">Log out</span>
+                  </button>
+                </section>
+              </>
+            )}
+              </>
+            )}
+
+            {activeSettingsSection === "appearance" && (
+              <>
+                <p className="crud-chat-profile-section-label">Theme</p>
                 <p className="crud-chat-profile-hint">
-                  Direct text and attachments use device keys for end-to-end encryption when both friends have opened ChatMe. Group chats use delivery receipts but are not E2EE yet.
+                  Choose a theme for this device. Dark mode uses solid black surfaces without gradients or shadows.
                 </p>
+                <section className="crud-chat-profile-section crud-chat-profile-theme-options" aria-label="Appearance theme">
+                  <button
+                    type="button"
+                    className={`crud-chat-profile-theme-option${theme === "light" ? " crud-chat-profile-theme-option--active" : ""}`}
+                    aria-pressed={theme === "light"}
+                    onClick={() => setTheme("light")}
+                  >
+                    <FiSun aria-hidden="true" />
+                    <span>Light</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`crud-chat-profile-theme-option${theme === "dark" ? " crud-chat-profile-theme-option--active" : ""}`}
+                    aria-pressed={theme === "dark"}
+                    onClick={() => setTheme("dark")}
+                  >
+                    <FiMoon aria-hidden="true" />
+                    <span>Dark</span>
+                  </button>
+                </section>
+              </>
+            )}
+
+            {activeSettingsSection === "privacy" && (
+              <>
+                <p className="crud-chat-profile-section-label">End-to-end encryption</p>
+                <section className="crud-chat-profile-section">
+                  <label className="crud-chat-profile-toggle-row">
+                    <span>
+                      <strong><FiLock aria-hidden="true" /> Direct-message encryption</strong>
+                      <small>Encrypt new direct messages and attachments when the other person has an encryption key.</small>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={e2eeEnabled}
+                      disabled={e2eeSaving}
+                      onChange={(event) => updateE2eePreference(event.target.checked)}
+                    />
+                  </label>
+                  <p className="crud-chat-profile-hint crud-chat-profile-security-note">
+                    If a contact cannot be encrypted, ChatMe asks before sending unencrypted content. Group chats are not end-to-end encrypted. Keys stay in this browser; clearing its data can make older messages unreadable. Contact keys are not fingerprint-verified.
+                  </p>
+                  <button
+                    type="button"
+                    className="crud-chat-profile-link"
+                    disabled={e2eeSaving}
+                    onClick={() => updateE2eePreference(true)}
+                  >
+                    Set up or refresh encryption on this device
+                  </button>
+                </section>
+
+                <p className="crud-chat-profile-section-label">Notifications & account security</p>
                 <section className="crud-chat-profile-section crud-chat-profile-section--notifications">
                   <label className="crud-chat-profile-toggle-row">
                     <span>
@@ -418,7 +571,7 @@ const Profile = () => {
                       type="checkbox"
                       checked={prefs.pushMessages !== false}
                       disabled={notifSaving || !pushSupported}
-                      onChange={(e) => updateNotificationPref("pushMessages", e.target.checked)}
+                      onChange={(event) => updateNotificationPref("pushMessages", event.target.checked)}
                     />
                   </label>
                   {pushSupported && prefs.pushMessages !== false && pushPermission !== "granted" ? (
@@ -440,7 +593,7 @@ const Profile = () => {
                       type="checkbox"
                       checked={prefs.emailLoginAlerts !== false}
                       disabled={notifSaving}
-                      onChange={(e) => updateNotificationPref("emailLoginAlerts", e.target.checked)}
+                      onChange={(event) => updateNotificationPref("emailLoginAlerts", event.target.checked)}
                     />
                   </label>
                   <label className="crud-chat-profile-toggle-row">
@@ -452,7 +605,7 @@ const Profile = () => {
                       type="checkbox"
                       checked={prefs.emailSecurityAlerts !== false}
                       disabled={notifSaving}
-                      onChange={(e) => updateNotificationPref("emailSecurityAlerts", e.target.checked)}
+                      onChange={(event) => updateNotificationPref("emailSecurityAlerts", event.target.checked)}
                     />
                   </label>
                   <label className="crud-chat-profile-toggle-row">
@@ -464,18 +617,9 @@ const Profile = () => {
                       type="checkbox"
                       checked={prefs.emailUnreadMessages === true}
                       disabled={notifSaving}
-                      onChange={(e) => updateNotificationPref("emailUnreadMessages", e.target.checked)}
+                      onChange={(event) => updateNotificationPref("emailUnreadMessages", event.target.checked)}
                     />
                   </label>
-                </section>
-
-                <ProfileFriendsSection />
-
-                <section className="crud-chat-profile-section crud-chat-profile-section--mobile-logout">
-                  <button type="button" className="crud-chat-profile-link crud-chat-profile-link--danger" onClick={logout}>
-                    <FiLogOut aria-hidden="true" />
-                    <span className="crud-chat-profile-link__label">Log out</span>
-                  </button>
                 </section>
               </>
             )}

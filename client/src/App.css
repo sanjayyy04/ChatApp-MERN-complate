@@ -128,6 +128,7 @@
         background: #25d366;
         font-size: 1.1rem;
         font-weight: 700;
+        object-fit: contain;
     }
 
     .crud-chat-rail__main {
@@ -1813,7 +1814,7 @@
 
 @media (max-width: 899px) {
     .crud-chat-sidebar__toolbar {
-        display: none;
+        display: flex;
     }
 
     .crud-chat-tab-scroll.crud-chat-users-page {
@@ -2634,9 +2635,8 @@
     flex-direction: column;
     gap: 12px;
     padding: 0.65rem 0.85rem 0.35rem;
-    background-color: #0a1014;
-    background-image: radial-gradient(circle at 20% 20%, rgba(32, 44, 51, 0.35) 0%, transparent 45%),
-        radial-gradient(circle at 80% 70%, rgba(17, 27, 33, 0.5) 0%, transparent 40%);
+    background-color: #f7f9f7;
+    background-image: none;
 
     &::-webkit-scrollbar {
         display: none;

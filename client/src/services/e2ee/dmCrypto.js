@@ -1,4 +1,14 @@
 const KEY_STORAGE = "chatme_e2ee_keypair_v1";
+const E2EE_PREFERENCE_PREFIX = "chatme_e2ee_enabled_v1:";
+
+export const isE2eeEnabled = (userId) => (
+  userId ? localStorage.getItem(`${E2EE_PREFERENCE_PREFIX}${userId}`) !== "false" : false
+);
+
+export const setE2eeEnabled = (userId, enabled) => {
+  if (!userId) throw new Error("A user is required to save the encryption setting.");
+  localStorage.setItem(`${E2EE_PREFERENCE_PREFIX}${userId}`, String(Boolean(enabled)));
+};
 
 const bytesToBase64 = (bytes) => {
   let binary = "";

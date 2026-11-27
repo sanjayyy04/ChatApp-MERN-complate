@@ -32,7 +32,6 @@ const userSchema = new mongoose.Schema({
     /** Legacy numeric phone — kept for backward compatibility */
     phone: {
         type: Number,
-        required: true,
     },
     countryCode: {
         type: String,
@@ -52,7 +51,13 @@ const userSchema = new mongoose.Schema({
     },
     password: {
         type: String,
-        required: true,
+        select: false,
+    },
+    googleId: {
+        type: String,
+        unique: true,
+        sparse: true,
+        select: false,
     },
     emailVerified: {
         type: Boolean,

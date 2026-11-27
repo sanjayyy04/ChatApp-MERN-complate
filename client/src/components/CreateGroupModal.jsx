@@ -1,14 +1,12 @@
 import { createPortal } from "react-dom";
-import { FiLock, FiUnlock, FiX } from "react-icons/fi";
+import { FiLock, FiX } from "react-icons/fi";
 
 const CreateGroupModal = ({
   open,
   name,
-  isPrivate,
   creating,
   error,
   onNameChange,
-  onPrivateChange,
   onSubmit,
   onClose,
 }) => {
@@ -56,32 +54,12 @@ const CreateGroupModal = ({
             />
           </label>
 
-          <p className="crud-chat-group-create-modal__field-label">Group type</p>
-          <div className="crud-chat-group-create-modal__type-grid">
-            <button
-              type="button"
-              className={`crud-chat-group-create-modal__type${isPrivate ? " crud-chat-group-create-modal__type--active" : ""}`}
-              disabled={creating}
-              onClick={() => onPrivateChange(true)}
-            >
-              <FiLock aria-hidden="true" />
-              <strong>Private</strong>
-              <small>Only people you add can join</small>
-            </button>
-            <button
-              type="button"
-              className={`crud-chat-group-create-modal__type${!isPrivate ? " crud-chat-group-create-modal__type--active" : ""}`}
-              disabled={creating}
-              onClick={() => onPrivateChange(false)}
-            >
-              <FiUnlock aria-hidden="true" />
-              <strong>Public</strong>
-              <small>Friends can discover this group</small>
-            </button>
-          </div>
+          <p className="crud-chat-group-create-modal__note">
+            <FiLock aria-hidden="true" /> Groups are private. Only members, invited users, and people with the invite link can see or join them.
+          </p>
 
           <p className="crud-chat-group-create-modal__note">
-            After creating, open group settings to add members and choose who can send messages.
+            After creating, open group settings to add members by username or invite by phone number.
           </p>
 
           {error ? <p className="crud-chat-group-create-modal__error" role="alert">{error}</p> : null}

@@ -1,4 +1,4 @@
-const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
+const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** Cookie options for JWT auth (GitHub Pages → Render needs SameSite=None in production). */
 const getAuthCookieOptions = () => {

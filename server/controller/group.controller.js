@@ -22,6 +22,9 @@ const {
     broadcastGroupDeleted,
 } = require("../utils/groupMessageEvents");
 const { queueGroupMessagePush } = require("../services/pushNotificationService");
+const { claimPendingGroupInvites } = require("../services/groupPhoneInviteService");
+const { normalizePhone } = require("../utils/phoneNormalize");
+const { parsePhoneNumberFromString } = require("libphonenumber-js/max");
 
 const removeChatAttachmentFile = (attachmentUrl) => {
     if (!attachmentUrl?.startsWith("/uploads/chat/")) return;
@@ -42,10 +45,61 @@ const respondGroup = (group, viewerId, res, message, status = 200) => {
 };
 
 const listGroups = async (req, res) => {
-    const groups = await Group.find({ members: req.user._id })
-        .populate("admin", "-password")
-        .populate("members", "-password")
-        .sort({ updatedAt: -1 });
+    const currentUser = await User.findById(req.user._id).select("phoneE164 phone countryCode");
+    const currentPhone = currentUser?.phoneE164
+        || normalizePhone(currentUser?.countryCode, currentUser?.phone);
+    if (currentPhone) {
+        await claimPendingGroupInvites(req.user._id, currentPhone);
+    }
+
+    const groups = await Group.aggregate([
+        { $match: { members: req.user._id } },
+        {
+            $lookup: {
+                from: GroupMessage.collection.name,
+                let: { groupId: "$_id" },
+                pipeline: [
+                    {
+                        $match: {
+                            $expr: { $eq: ["$group", "$$groupId"] },
+                            deletedFor: { $nin: [req.user._id] },
+                        },
+                    },
+                    { $sort: { createdAt: -1 } },
+                    { $limit: 1 },
+                    { $project: { _id: 0, createdAt: 1 } },
+                ],
+                as: "latestMessage",
+            },
+        },
+        {
+            $addFields: {
+                lastMessageAt: {
+                    $ifNull: [
+                        { $arrayElemAt: ["$latestMessage.createdAt", 0] },
+                        "$updatedAt",
+                    ],
+                },
+            },
+        },
+        { $sort: { lastMessageAt: -1, _id: 1 } },
+        {
+            $project: {
+                name: 1,
+                admin: 1,
+                members: 1,
+                onlyAdminCanSend: 1,
+                isPrivate: 1,
+                requireJoinApproval: 1,
+                inviteCode: 1,
+                joinRequests: 1,
+                maxMembers: 1,
+                createdAt: 1,
+                updatedAt: 1,
+                lastMessageAt: 1,
+            },
+        },
+    ]);
     return res.json({
         data: groups.map((group) => sanitizeGroupForClient(group, req.user._id)),
     });
@@ -55,10 +109,8 @@ const createGroup = async (req, res) => {
     try {
         const name = String(req.body.name || "").trim();
         const memberIds = Array.isArray(req.body.memberIds) ? req.body.memberIds : [];
-        const isPrivate = req.body.isPrivate !== false;
-        const requireJoinApproval = req.body.requireJoinApproval !== undefined
-            ? Boolean(req.body.requireJoinApproval)
-            : isPrivate;
+        const isPrivate = true;
+        const requireJoinApproval = true;
 
         if (!name) return res.status(400).json({ message: "Group name is required." });
 
@@ -130,12 +182,8 @@ const updateGroupSettings = async (req, res) => {
         if (req.body.onlyAdminCanSend !== undefined) {
             group.onlyAdminCanSend = Boolean(req.body.onlyAdminCanSend);
         }
-        if (req.body.isPrivate !== undefined) {
-            group.isPrivate = Boolean(req.body.isPrivate);
-        }
-        if (req.body.requireJoinApproval !== undefined) {
-            group.requireJoinApproval = Boolean(req.body.requireJoinApproval);
-        }
+        group.isPrivate = true;
+        group.requireJoinApproval = true;
 
         await group.save();
         const populated = await populateGroup(Group.findById(group._id));
@@ -154,25 +202,93 @@ const addGroupMembers = async (req, res) => {
             return res.status(403).json({ message: "Only the group admin can add members." });
         }
 
-        if (!canAddMember(group)) {
-            return res.status(403).json({ message: "This group is full." });
-        }
+        let responseMessage = "Members added.";
+        const phoneNumber = String(req.body.phoneNumber || "").trim();
+        if (phoneNumber) {
+            const phoneE164 = normalizePhone("", phoneNumber);
+            if (!phoneE164) {
+                return res.status(400).json({
+                    message: "Enter a valid phone number in international format, including its country code.",
+                });
+            }
 
-        const incoming = Array.isArray(req.body.memberIds) ? req.body.memberIds : [];
-        const validIds = incoming.filter((id) => mongoose.isValidObjectId(id));
-        const friendIds = await ensureFriendsForMembers(req.user._id, validIds);
-        const existing = new Set(group.members.map(String));
-        friendIds.forEach((id) => existing.add(String(id)));
-        group.members = [...existing];
+            const parsedPhone = parsePhoneNumberFromString(phoneE164);
+            const legacyPhoneNumbers = [
+                Number(parsedPhone.nationalNumber),
+                Number(phoneE164.slice(1)),
+            ].filter((value) => Number.isSafeInteger(value) && value > 0);
+            const existingUser = await User.findOne({
+                $or: [
+                    { phoneE164 },
+                    {
+                        countryCode: parsedPhone.countryCallingCode,
+                        phone: { $in: legacyPhoneNumbers },
+                    },
+                ],
+            }).select("_id");
+            if (existingUser) {
+                if (isMember(group, existingUser._id)) {
+                    return res.status(409).json({ message: "This user is already a group member." });
+                }
+                if (!canAddMember(group)) {
+                    return res.status(403).json({ message: "This group is full." });
+                }
+                group.members.push(existingUser._id);
+                responseMessage = "Member added to the group.";
+            } else {
+                if (!canAddMember(group)) {
+                    return res.status(403).json({ message: "This group is full." });
+                }
+                const hasPendingInvite = (group.phoneInvites || []).some(
+                    (invite) => invite.phoneE164 === phoneE164,
+                );
+                if (hasPendingInvite) {
+                    return res.status(409).json({ message: "An invite for this phone number is already pending." });
+                }
+                if (!group.phoneInvites) group.phoneInvites = [];
+                group.phoneInvites.push({ phoneE164, invitedBy: req.user._id });
+                responseMessage = "Invite saved. The group will appear after the invited user signs up with this number.";
+            }
+        } else {
+            const incoming = Array.isArray(req.body.memberIds) ? req.body.memberIds : [];
+            const validIds = incoming.filter((id) => mongoose.isValidObjectId(id));
+            const friendIds = await ensureFriendsForMembers(req.user._id, validIds);
+            const existing = new Set(group.members.map(String));
+            const newIds = friendIds.filter((id) => !existing.has(String(id)));
+            if (group.members.length + newIds.length > Math.min(group.maxMembers || 100, 256)) {
+                return res.status(403).json({ message: "This group is full." });
+            }
+            newIds.forEach((id) => existing.add(String(id)));
+            group.members = [...existing];
+        }
         await group.save();
 
-        const populated = await Group.findById(group._id)
-            .populate("admin", "-password")
-            .populate("members", "-password");
+        const populated = await populateGroup(Group.findById(group._id));
         broadcastGroupUpdated(populated, memberIdsOf(populated));
-        return res.json({ message: "Members added.", data: populated });
+        return respondGroup(populated, req.user._id, res, responseMessage);
     } catch (error) {
         return res.status(500).json({ message: error.message || "Could not add members." });
+    }
+};
+
+const removePhoneInvite = async (req, res) => {
+    try {
+        const group = await Group.findById(req.params.groupId);
+        if (!group) return res.status(404).json({ message: "Group not found." });
+        if (!isGroupAdmin(group, req.user._id)) {
+            return res.status(403).json({ message: "Only the group admin can manage phone invites." });
+        }
+        const inviteIndex = (group.phoneInvites || []).findIndex(
+            (invite) => String(invite._id) === String(req.params.inviteId),
+        );
+        if (inviteIndex < 0) return res.status(404).json({ message: "Phone invite not found." });
+
+        group.phoneInvites.splice(inviteIndex, 1);
+        await group.save();
+        const populated = await populateGroup(Group.findById(group._id));
+        return respondGroup(populated, req.user._id, res, "Phone invite removed.");
+    } catch (error) {
+        return res.status(500).json({ message: error.message || "Could not remove phone invite." });
     }
 };
 
@@ -207,7 +323,7 @@ const removeGroupMember = async (req, res) => {
             .populate("admin", "-password")
             .populate("members", "-password");
         broadcastGroupUpdated(populated, [...memberIdsOf(populated), targetId]);
-        return res.json({ message: "Member removed.", data: populated });
+        return respondGroup(populated, req.user._id, res, "Member removed.");
     } catch (error) {
         return res.status(500).json({ message: error.message || "Could not remove member." });
     }
@@ -311,59 +427,13 @@ const searchFriendsForGroup = async (req, res) => {
 };
 
 const listDiscoverableGroups = async (req, res) => {
-    const query = String(req.query.q || "").trim();
-    const filter = {
-        isPrivate: false,
-        members: { $nin: [req.user._id] },
-    };
-    if (query) {
-        filter.name = { $regex: escapeRegex(query), $options: "i" };
-    }
-    const groups = await Group.find(filter)
-        .select("name members isPrivate requireJoinApproval admin maxMembers createdAt")
-        .populate("admin", "userName name")
-        .sort({ updatedAt: -1 })
-        .limit(40);
-    return res.json({ data: groups });
+    return res.json({ data: [] });
 };
 
 const joinGroup = async (req, res) => {
-    try {
-        const group = await Group.findById(req.params.groupId);
-        if (!group) return res.status(404).json({ message: "Group not found." });
-        if (isMember(group, req.user._id)) {
-            return res.status(400).json({ message: "You are already in this group." });
-        }
-        if (!canAddMember(group)) {
-            return res.status(403).json({ message: "This group is full." });
-        }
-        if (group.isPrivate) {
-            return res.status(403).json({
-                message: "Private groups require an invite link or admin approval.",
-            });
-        }
-
-        if (group.requireJoinApproval) {
-            const alreadyRequested = group.joinRequests.some(
-                (request) => String(request.user) === String(req.user._id),
-            );
-            if (alreadyRequested) {
-                return res.status(400).json({ message: "Join request already pending." });
-            }
-            group.joinRequests.push({ user: req.user._id });
-            await group.save();
-            broadcastGroupUpdated(group, [String(group.admin)]);
-            return res.status(202).json({ message: "Join request sent to the group admin." });
-        }
-
-        group.members.push(req.user._id);
-        await group.save();
-        const populated = await populateGroup(Group.findById(group._id));
-        broadcastGroupUpdated(populated, memberIdsOf(populated));
-        return respondGroup(populated, req.user._id, res, "You joined the group.", 201);
-    } catch (error) {
-        return res.status(500).json({ message: error.message || "Could not join group." });
-    }
+    return res.status(403).json({
+        message: "Groups are invite-only. Join with an invite link or ask the group admin to add you.",
+    });
 };
 
 const joinGroupByInvite = async (req, res) => {
@@ -380,12 +450,6 @@ const joinGroupByInvite = async (req, res) => {
         }
         if (!canAddMember(group)) {
             return res.status(403).json({ message: "This group is full." });
-        }
-
-        if (group.isPrivate && !(await areFriends(req.user._id, group.admin))) {
-            return res.status(403).json({
-                message: "Private groups are invite-only for friends of the admin. Send a friend request first.",
-            });
         }
 
         group.members.push(req.user._id);
@@ -410,7 +474,7 @@ const previewGroupInvite = async (req, res) => {
         data: {
             groupId: group._id,
             name: group.name,
-            isPrivate: group.isPrivate,
+            isPrivate: true,
             requiresLogin: true,
         },
     });
@@ -501,6 +565,7 @@ module.exports = {
     getGroup,
     updateGroupSettings,
     addGroupMembers,
+    removePhoneInvite,
     removeGroupMember,
     deleteGroup,
     getGroupMessages,

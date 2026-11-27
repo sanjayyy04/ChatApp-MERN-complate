@@ -1,8 +1,10 @@
 import { createPortal } from "react-dom";
+import { useState } from "react";
 import {
   FiCheck,
   FiCopy,
   FiLink,
+  FiPhone,
   FiRefreshCw,
   FiShield,
   FiUserMinus,
@@ -27,6 +29,8 @@ const GroupSettingsModal = ({
   onSave,
   onAddMemberQuery,
   onAddMember,
+  onInvitePhone,
+  onRemovePhoneInvite,
   onRemoveMember,
   onApproveRequest,
   onRejectRequest,
@@ -34,6 +38,7 @@ const GroupSettingsModal = ({
   onDeleteGroup,
   onOpenProfile,
 }) => {
+  const [phoneNumber, setPhoneNumber] = useState("");
   if (!open || !group) return null;
 
   const inviteCode = group.inviteCode;
@@ -70,7 +75,7 @@ const GroupSettingsModal = ({
           <div>
             <h2 id="crud-chat-group-settings-title">{group.name}</h2>
             <p className="crud-chat-group-settings-modal__subtitle">
-              {group.members?.length || 0} members · {group.isPrivate === false ? "Public" : "Private"}
+              {group.members?.length || 0} members · Private
             </p>
           </div>
           <button type="button" className="crud-chat-group-settings-modal__close" aria-label="Close" onClick={onClose}>
@@ -90,38 +95,6 @@ const GroupSettingsModal = ({
                   onChange={(e) => onGroupChange({ ...group, name: e.target.value })}
                 />
               </label>
-              <div className="crud-chat-group-settings-toggle-grid">
-                <label className="crud-chat-group-settings-toggle">
-                  <input
-                    type="radio"
-                    checked={group.isPrivate !== false}
-                    onChange={() => onGroupChange({ ...group, isPrivate: true, requireJoinApproval: true })}
-                  />
-                  <span>
-                    <strong>Private</strong>
-                    <small>Invite or admin approval only</small>
-                  </span>
-                </label>
-                <label className="crud-chat-group-settings-toggle">
-                  <input
-                    type="radio"
-                    checked={group.isPrivate === false}
-                    onChange={() => onGroupChange({ ...group, isPrivate: false, requireJoinApproval: false })}
-                  />
-                  <span>
-                    <strong>Public</strong>
-                    <small>Discoverable in group list</small>
-                  </span>
-                </label>
-              </div>
-              <label className="crud-chat-group-settings-check">
-                <input
-                  type="checkbox"
-                  checked={Boolean(group.requireJoinApproval)}
-                  onChange={(e) => onGroupChange({ ...group, requireJoinApproval: e.target.checked })}
-                />
-                Require admin approval before new members join
-              </label>
               <label className="crud-chat-group-settings-check">
                 <input
                   type="checkbox"
@@ -137,8 +110,7 @@ const GroupSettingsModal = ({
           ) : (
             <section className="crud-chat-group-settings-section crud-chat-group-settings-section--muted">
               <p>
-                {group.isPrivate === false ? "Public group" : "Private group"}
-                {group.requireJoinApproval ? " · Join requests required" : " · Open join"}
+                Private group · Members and invited people only
                 {group.onlyAdminCanSend ? " · Admin-only messaging" : " · Everyone can chat"}
               </p>
             </section>
@@ -185,6 +157,50 @@ const GroupSettingsModal = ({
                     <FiUserPlus aria-hidden="true" /> @{person.userName}
                   </button>
                 ))}
+                <form
+                  onSubmit={async (event) => {
+                    event.preventDefault();
+                    if (await onInvitePhone(phoneNumber.trim())) setPhoneNumber("");
+                  }}
+                >
+                  <label className="crud-chat-group-settings-field">
+                    <span>Invite by phone number</span>
+                    <input
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="off"
+                      value={phoneNumber}
+                      placeholder="+91 9876543210"
+                      onChange={(event) => setPhoneNumber(event.target.value)}
+                    />
+                  </label>
+                  <button type="submit" className="crud-chat-group-settings-add" disabled={!phoneNumber.trim()}>
+                    <FiPhone aria-hidden="true" /> Send phone invite
+                  </button>
+                </form>
+                <p className="crud-chat-group-settings-hint">
+                  Include the country code. If there is no account yet, the invite will be applied when someone signs up with that number. Phone ownership is not verified.
+                </p>
+                {group.phoneInvites?.length ? (
+                  <div className="crud-chat-group-settings-pending-invites">
+                    <strong>Pending phone invites</strong>
+                    <ul className="crud-chat-group-settings-members">
+                      {group.phoneInvites.map((invite) => (
+                        <li key={invite._id}>
+                          <span>{invite.phoneE164}</span>
+                          <button
+                            type="button"
+                            className="crud-chat-group-settings-icon-btn crud-chat-group-settings-icon-btn--danger"
+                            aria-label={`Remove invite for ${invite.phoneE164}`}
+                            onClick={() => onRemovePhoneInvite(invite._id)}
+                          >
+                            <FiX />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
               </>
             )}
           </section>
@@ -193,8 +209,7 @@ const GroupSettingsModal = ({
             <section className="crud-chat-group-settings-section">
               <h3><FiLink aria-hidden="true" /> Invite link</h3>
               <p className="crud-chat-group-settings-hint">
-                Share this link. Anyone with an account can open it and choose Join group.
-                Private groups still require friendship with the admin.
+                Anyone with this link can join. Share it only with people you want in the group; rotating it invalidates the previous link.
               </p>
               {inviteUrl ? (
                 <div className="crud-chat-group-settings-invite-box">

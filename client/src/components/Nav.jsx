@@ -20,8 +20,8 @@ const AuthLoading = () => (
 const GuestRoutes = () => (
   <div className="crud-chat-root crud-chat-root--auth">
     <Routes>
-      <Route path="/login" element={<Reg />} />
-      <Route path="/reg" element={<Navigate to="/login" replace />} />
+      <Route path="/login" element={<Reg initialMode="login" />} />
+      <Route path="/reg" element={<Reg initialMode="register" />} />
       <Route path="/groups" element={<GuestInviteGate />} />
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>

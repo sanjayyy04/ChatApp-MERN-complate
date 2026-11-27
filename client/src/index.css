@@ -1,41 +1,56 @@
 :root {
-  --color-ink: #f4f4f5;
-  --color-ink-muted: rgba(255, 255, 255, 0.62);
-  --color-paper: #050505;
-  --color-surface: #121212;
-  --color-grey: #2b2b2b;
-  --color-grey-mid: #404040;
-  --color-accent: #ffd60a;
-  --color-accent-soft: #fff3a6;
-  --color-accent-dim: #c9ab00;
-  --color-line: rgba(255, 255, 255, 0.12);
-  --glass-bg: rgba(255, 255, 255, 0.07);
-  --glass-bg-strong: rgba(22, 22, 22, 0.72);
-  --glass-border: rgba(255, 255, 255, 0.16);
-  --glass-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
-  --glass-blur: 20px;
-  --radius-sm: 0.5rem;
-  --radius-md: 0.75rem;
-  --radius-lg: 1rem;
+  --color-ink: #202b24;
+  --color-ink-muted: #69756d;
+  --color-paper: #f1f4f1;
+  --color-surface: #ffffff;
+  --color-grey: #e8ede9;
+  --color-grey-mid: #d3ddd5;
+  --color-accent: #176b48;
+  --color-accent-soft: #e6f1e9;
+  --color-accent-dim: #10583a;
+  --color-line: #dce4dd;
+  --glass-bg: #f7f9f7;
+  --glass-bg-strong: #ffffff;
+  --glass-border: #dce4dd;
+  --glass-shadow: 0 1px 3px rgba(27, 43, 33, 0.06);
+  --glass-blur: 0px;
+  --font-sans: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 0.95rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.4rem;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --radius-sm: 0.3rem;
+  --radius-md: 0.55rem;
+  --radius-lg: 0.75rem;
   --radius-pill: 999px;
   --crud-chat-header-height: 3.25rem;
   --crud-chat-tab-bar-height: 3.5rem;
-  --crud-chat-shell-bg: #0b141a;
-  --crud-chat-panel-bg: #111b21;
-  --crud-chat-header-bg: #202c33;
-  --crud-chat-compose-bg: #202c33;
-  --crud-chat-rail-width: 4.25rem;
-  --crud-chat-list-pane-width: 22.5rem;
-  --crud-chat-settings-nav-width: 16.5rem;
+  --crud-chat-shell-bg: #f1f4f1;
+  --crud-chat-panel-bg: #ffffff;
+  --crud-chat-header-bg: #ffffff;
+  --crud-chat-compose-bg: #ffffff;
+  --crud-chat-rail-width: 4rem;
+  --crud-chat-list-pane-width: 21rem;
+  --crud-chat-settings-nav-width: 14rem;
   --crud-chat-dock-inset: var(--crud-chat-tab-bar-height);
-  --crud-chat-desktop-inset-top: 1.35rem;
-  --crud-chat-desktop-inset-x: 1.15rem;
+  --crud-chat-desktop-inset-top: 1rem;
+  --crud-chat-desktop-inset-x: 1rem;
   --crud-chat-desktop-inset-bottom: 1rem;
-  --crud-chat-desktop-gap: 0.85rem;
-  --crud-chat-desktop-card-radius: 1.05rem;
-  --crud-chat-rail-inner-top: 0.65rem;
-  --crud-motion-fast: 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-  --crud-glow-accent: 0 0 32px rgba(255, 214, 10, 0.22);
+  --crud-chat-desktop-gap: 0.75rem;
+  --crud-chat-desktop-card-radius: 0.7rem;
+  --crud-chat-rail-inner-top: 0.4rem;
+  --crud-motion-fast: 0.16s ease;
+  --crud-glow-accent: none;
+  --color-danger: #a53d36;
+  --color-success: #24744d;
+  --color-warning: #94620d;
 }
 
 body.crud-chat-thread-open {
@@ -56,15 +71,9 @@ body {
   margin: 0;
   min-height: 100vh;
   color: var(--color-ink);
-  background-color: #050809;
-  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  background-color: var(--color-paper);
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
-}
-
-@media (min-width: 900px) {
-  body {
-    background-color: #050809;
-  }
 }
 
 #root {
@@ -74,11 +83,11 @@ body {
 }
 
 a {
-  color: var(--color-accent-soft);
+  color: var(--color-accent);
 }
 
 a:hover {
-  color: var(--color-accent);
+  color: var(--color-accent-dim);
 }
 
 .crud-chat-glass {
@@ -86,8 +95,6 @@ a:hover {
   border-radius: var(--radius-md);
   background: var(--glass-bg);
   box-shadow: var(--glass-shadow);
-  backdrop-filter: blur(var(--glass-blur));
-  -webkit-backdrop-filter: blur(var(--glass-blur));
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
@@ -99,6 +106,22 @@ a:hover {
   .crud-chat-sidebar,
   .crud-chat-contact,
   .crud-chat-request {
-    background: #1a1a1a;
+    background: var(--color-surface);
   }
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 3px solid rgba(23, 107, 72, 0.28);
+  outline-offset: 2px;
 }

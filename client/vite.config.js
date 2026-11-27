@@ -10,7 +10,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'pwa-icon.svg'],
+      includeAssets: ['Chat Me Logo.png', 'chatme-logo-icon.svg'],
       manifest: {
         name: 'ChatMe',
         short_name: 'ChatMe',
@@ -23,16 +23,10 @@ export default defineConfig({
         start_url: base,
         icons: [
           {
-            src: `${base}pwa-icon.svg`,
+            src: `${base}chatme-logo-icon.svg`,
             sizes: '512x512',
             type: 'image/svg+xml',
             purpose: 'any',
-          },
-          {
-            src: `${base}pwa-icon.svg`,
-            sizes: '512x512',
-            type: 'image/svg+xml',
-            purpose: 'maskable',
           },
         ],
       },

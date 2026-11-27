@@ -4,7 +4,7 @@ import { UserContext } from "../context/UserContext";
 import { userAvatarUrl } from "../api";
 import { useWhatsAppNav } from "../hooks/useWhatsAppNav";
 import { clipPathFromRailShape } from "../utils/liquidRailClip";
-import { APP_NAME } from "../constants/app";
+import { APP_LOGO_SRC, APP_NAME } from "../constants/app";
 
 const WhatsAppNavRail = () => {
   const { user } = useContext(UserContext);
@@ -82,9 +82,7 @@ const WhatsAppNavRail = () => {
     <aside className="crud-chat-rail" aria-label="App navigation">
       <div className="crud-chat-rail__stack">
         <div className="crud-chat-rail__brand-orbit" aria-label={APP_NAME}>
-          <span className="crud-chat-rail__brand-mark" title={APP_NAME}>
-            CM
-          </span>
+          <img className="crud-chat-rail__brand-mark" src={APP_LOGO_SRC} alt={APP_NAME} />
         </div>
 
         <div ref={trackRef} className="crud-chat-rail__track">

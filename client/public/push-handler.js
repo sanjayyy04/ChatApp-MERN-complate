@@ -5,7 +5,7 @@ const parsePushPayload = (event) => {
     title: "ChatMe",
     body: "New message",
     url: self.registration.scope,
-    icon: "pwa-icon.svg",
+    icon: "chatme-logo-icon.svg",
     tag: "chatme-message",
   };
   if (!event.data) return fallback;
@@ -22,7 +22,7 @@ const parsePushPayload = (event) => {
 };
 
 const resolveIconUrl = (icon) => {
-  if (!icon) return new URL("pwa-icon.svg", self.registration.scope).href;
+  if (!icon) return new URL("chatme-logo-icon.svg", self.registration.scope).href;
   if (/^https?:\/\//i.test(icon)) return icon;
   return new URL(icon.replace(/^\//, ""), self.registration.scope).href;
 };

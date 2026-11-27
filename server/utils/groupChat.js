@@ -37,9 +37,11 @@ const canAddMember = (group) => group.members.length < Math.min(group.maxMembers
 const sanitizeGroupForClient = (group, viewerId) => {
     const doc = group.toObject ? group.toObject() : { ...group };
     const isAdmin = isGroupAdmin(doc, viewerId);
+    doc.isPrivate = true;
     if (!isAdmin) {
         delete doc.inviteCode;
         doc.joinRequests = [];
+        delete doc.phoneInvites;
     }
     return doc;
 };

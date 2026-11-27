@@ -1,19 +1,22 @@
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i;
+const EMAIL_RE = /^[A-Z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?\.)+[A-Z](?:[A-Z0-9-]{0,61}[A-Z0-9])?$/i;
 
 const validateEmail = (email) => {
     const value = String(email || "").trim().toLowerCase();
     if (!value) return "Email is required.";
     if (value.length > 254) return "Email is too long.";
-    if (!EMAIL_RE.test(value)) return "Enter a valid email address.";
+    const [localPart, domain] = value.split("@");
+    if (
+        !EMAIL_RE.test(value)
+        || localPart.length > 64
+        || domain.split(".").some((label) => label.length > 63)
+    ) return "Enter a valid email address.";
     return null;
 };
 
 const validatePassword = (password) => {
-    if (!password) return "Password is required.";
-    if (password.length < 8) return "Password must be at least 8 characters.";
-    if (password.length > 128) return "Password must be at most 128 characters.";
-    if (!/[a-zA-Z]/.test(password)) return "Password must include at least one letter.";
-    if (!/[0-9]/.test(password)) return "Password must include at least one number.";
+    if (typeof password !== "string" || !password) return "Password is required.";
+    if (Array.from(password).length < 15) return "Password must be at least 15 characters.";
+    if (Buffer.byteLength(password, "utf8") > 72) return "Password must be at most 72 UTF-8 bytes.";
     return null;
 };
 

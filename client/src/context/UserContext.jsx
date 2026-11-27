@@ -35,7 +35,9 @@ const UserProvider = ({ children }) => {
 
         setUser(response.data.data);
       } catch (error) {
-        clearAuthToken();
+        if ([401, 403].includes(error.response?.status)) {
+          clearAuthToken();
+        }
         setUser(null);
       } finally {
         window.clearTimeout(timeoutId);

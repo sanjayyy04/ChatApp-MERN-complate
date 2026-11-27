@@ -1,0 +1,580 @@
+.crud-chat-root--auth {
+  min-height: 100dvh;
+  padding: 0;
+  align-items: stretch;
+  justify-content: stretch;
+  background: #f5f6f4;
+  color: #202722;
+  color-scheme: light;
+}
+
+.chatme-auth-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(390px, 0.95fr);
+  width: 100%;
+  min-height: 100dvh;
+  background: #fff;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+.chatme-auth-story {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding: clamp(2.5rem, 6vw, 6rem);
+  background: #f0f3ef;
+}
+
+.chatme-auth-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  width: fit-content;
+  color: #202722;
+  font-size: 1.12rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+
+.chatme-auth-brand:hover {
+  color: #202722;
+}
+
+.chatme-auth-brand__mark {
+  display: block;
+  width: 2.45rem;
+  height: 2.45rem;
+  border-radius: 0.55rem;
+  background: #101010;
+  object-fit: contain;
+}
+
+.chatme-auth-story__copy {
+  width: min(100%, 34rem);
+  margin: auto;
+  padding: 3rem 0;
+}
+
+.chatme-auth-eyebrow,
+.chatme-auth-kicker {
+  margin: 0 0 0.85rem;
+  color: #16794b;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+
+.chatme-auth-story h1 {
+  max-width: 11ch;
+  margin: 0;
+  color: #202722;
+  font-size: clamp(2.4rem, 4.7vw, 4.3rem);
+  font-weight: 650;
+  letter-spacing: -0.055em;
+  line-height: 1.04;
+}
+
+.chatme-auth-story__description {
+  max-width: 30rem;
+  margin: 1.25rem 0 2rem;
+  color: #5d675f;
+  font-size: 1.05rem;
+  line-height: 1.65;
+}
+
+.chatme-auth-preview {
+  width: min(100%, 26rem);
+  padding: 1.15rem;
+  border: 1px solid #dfe5df;
+  border-radius: 1rem;
+  background: #fff;
+}
+
+.chatme-auth-preview__header {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.chatme-auth-preview__avatar {
+  display: grid;
+  width: 2.6rem;
+  height: 2.6rem;
+  place-items: center;
+  border-radius: 50%;
+  background: #e4eee6;
+  color: #245c3d;
+  font-weight: 700;
+}
+
+.chatme-auth-preview__header strong,
+.chatme-auth-preview__header small {
+  display: block;
+}
+
+.chatme-auth-preview__header strong {
+  color: #28312b;
+  font-size: 0.9rem;
+}
+
+.chatme-auth-preview__header small {
+  margin-top: 0.12rem;
+  color: #778078;
+  font-size: 0.75rem;
+}
+
+.chatme-auth-preview__status {
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-left: auto;
+  border-radius: 50%;
+  background: #24905b;
+}
+
+.chatme-auth-preview__message,
+.chatme-auth-preview__reply {
+  max-width: 88%;
+  margin: 1rem 0 0;
+  padding: 0.7rem 0.85rem;
+  border-radius: 0.85rem 0.85rem 0.85rem 0.25rem;
+  background: #f1f3f1;
+  color: #38413a;
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.chatme-auth-preview__reply {
+  display: flex;
+  align-items: end;
+  gap: 0.7rem;
+  max-width: 92%;
+  margin-left: auto;
+  border-radius: 0.85rem 0.85rem 0.25rem 0.85rem;
+  background: #e8f2eb;
+}
+
+.chatme-auth-preview__reply small {
+  flex: 0 0 auto;
+  color: #6a796d;
+  font-size: 0.65rem;
+}
+
+.chatme-auth-points {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem 1.4rem;
+  margin: 1.4rem 0 0;
+  padding: 0;
+  color: #536057;
+  font-size: 0.83rem;
+  list-style: none;
+}
+
+.chatme-auth-points li::before {
+  content: "•";
+  margin-right: 0.45rem;
+  color: #16794b;
+}
+
+.chatme-auth-story__footer {
+  margin: 0;
+  color: #6e786f;
+  font-size: 0.78rem;
+}
+
+.chatme-auth-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: clamp(1.5rem, 5vw, 4rem);
+  background: #fff;
+}
+
+.crud-chat-root--auth .chatme-auth-card {
+  width: min(100%, 26rem);
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  box-shadow: none;
+  color: #202722;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.chatme-auth-card .chatme-auth-kicker {
+  margin-bottom: 0.45rem;
+}
+
+.crud-chat-root--auth .crud-chat-auth-form__title {
+  margin: 0;
+  color: #202722;
+  font-size: 1.85rem;
+  font-weight: 650;
+  letter-spacing: -0.04em;
+  text-align: left;
+}
+
+.chatme-auth-subtitle {
+  margin: 0.55rem 0 1.55rem;
+  color: #68716a;
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.chatme-auth-fields {
+  display: grid;
+  gap: 0.95rem;
+}
+
+.chatme-auth-field label {
+  display: block;
+  margin-bottom: 0.4rem;
+  color: #343c36;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.crud-chat-root--auth .crud-chat-auth-form__input,
+.crud-chat-root--auth .crud-chat-auth-form__country {
+  min-height: 2.9rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid #d6ddd7;
+  border-radius: 0.55rem;
+  background-color: #fff;
+  color: #202722;
+  font-size: 0.92rem;
+  box-shadow: none;
+}
+
+.crud-chat-root--auth .crud-chat-auth-form__input::placeholder {
+  color: #828b84;
+}
+
+.crud-chat-root--auth .crud-chat-auth-form__input:focus,
+.crud-chat-root--auth .crud-chat-auth-form__country:focus {
+  border-color: #16794b;
+  outline: 0;
+  box-shadow: 0 0 0 3px rgba(22, 121, 75, 0.14);
+}
+
+.crud-chat-root--auth .crud-chat-auth-form__input--invalid {
+  border-color: #b42318 !important;
+  box-shadow: 0 0 0 2px rgba(180, 35, 24, 0.1);
+}
+
+.crud-chat-root--auth .crud-chat-auth-form__phone-row {
+  gap: 0.55rem;
+}
+
+.crud-chat-root--auth .crud-chat-auth-form__country {
+  max-width: 9.5rem;
+  flex-shrink: 0;
+}
+
+.crud-chat-root--auth .crud-chat-password-wrap {
+  position: relative;
+}
+
+.crud-chat-root--auth .crud-chat-password-wrap .crud-chat-auth-form__input {
+  padding-right: 3rem;
+}
+
+.crud-chat-root--auth .crud-chat-password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 0.35rem;
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  place-items: center;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: 0.4rem;
+  background: transparent;
+  color: #5f6b62;
+  cursor: pointer;
+}
+
+.crud-chat-root--auth .crud-chat-password-toggle:hover {
+  background: #f0f3f0;
+  color: #202722;
+}
+
+.crud-chat-root--auth .crud-chat-password-toggle:focus-visible,
+.chatme-auth-switch button:focus-visible,
+.crud-chat-root--auth .crud-chat-auth-form__submit:focus-visible {
+  outline: 3px solid rgba(22, 121, 75, 0.3);
+  outline-offset: 2px;
+}
+
+.chatme-auth-hint {
+  display: block;
+  margin-top: 0.35rem;
+  color: #6b756d;
+  font-size: 0.73rem;
+}
+
+.chatme-auth-field-error,
+.chatme-auth-error {
+  margin: 0.35rem 0 0;
+  color: #a3211a;
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.chatme-auth-error {
+  margin: 0;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid #f1c5c2;
+  border-radius: 0.5rem;
+  background: #fff6f5;
+}
+
+.crud-chat-root--auth .crud-chat-auth-form__submit {
+  position: static;
+  min-height: 2.95rem;
+  margin-top: 0.25rem;
+  overflow: visible;
+  border: 1px solid #16794b;
+  border-radius: 0.55rem;
+  background: #16794b;
+  color: #fff;
+  font-size: 0.94rem;
+  font-weight: 650;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.crud-chat-root--auth .crud-chat-auth-form__submit::after {
+  display: none;
+}
+
+.crud-chat-root--auth .crud-chat-auth-form__submit:hover:not(:disabled) {
+  transform: none;
+  border-color: #105f39;
+  background: #105f39;
+  box-shadow: none;
+}
+
+.crud-chat-root--auth .crud-chat-auth-form__submit:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.crud-chat-root--auth .crud-chat-auth-form__invite-hint {
+  margin: 0 0 1rem;
+  color: #405d49;
+  background: #edf5ef;
+  text-align: left;
+}
+
+.chatme-auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  margin: 1.35rem 0 1rem;
+  color: #778078;
+  font-size: 0.75rem;
+}
+
+.chatme-auth-divider::before,
+.chatme-auth-divider::after {
+  height: 1px;
+  flex: 1;
+  background: #e3e7e3;
+  content: "";
+}
+
+.chatme-auth-google {
+  display: flex;
+  min-height: 2.65rem;
+  justify-content: center;
+}
+
+.chatme-auth-google__button {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.chatme-auth-google__button iframe {
+  max-width: 100%;
+}
+
+.chatme-auth-google--disabled {
+  pointer-events: none;
+  opacity: 0.65;
+}
+
+.chatme-auth-google-note {
+  margin: 0.35rem 0 0;
+  color: #68716a;
+  font-size: 0.78rem;
+  text-align: center;
+}
+
+.chatme-auth-switch {
+  margin: 1.45rem 0 0;
+  color: #667068;
+  font-size: 0.86rem;
+  text-align: center;
+}
+
+.chatme-auth-switch button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #126a41;
+  font: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+  cursor: pointer;
+}
+
+.chatme-auth-switch button:hover {
+  color: #0c512f;
+}
+
+@media (max-width: 800px) {
+  .chatme-auth-page {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 100dvh;
+  }
+
+  .chatme-auth-panel {
+    grid-row: 1;
+    padding: 2.5rem clamp(1.25rem, 7vw, 3.5rem);
+  }
+
+  .chatme-auth-story {
+    min-height: auto;
+    padding: 1.5rem clamp(1.25rem, 7vw, 3.5rem);
+  }
+
+  .chatme-auth-story__copy {
+    width: min(100%, 34rem);
+    padding: 2rem 0 1rem;
+  }
+
+  .chatme-auth-story h1 {
+    max-width: 16ch;
+    font-size: clamp(2rem, 8vw, 3.2rem);
+  }
+
+  .chatme-auth-story__description {
+    margin-bottom: 1rem;
+  }
+
+  .chatme-auth-preview {
+    display: none;
+  }
+
+  .chatme-auth-points {
+    margin-top: 1rem;
+  }
+}
+
+@media (max-width: 420px) {
+  .chatme-auth-panel {
+    padding: 1.75rem 1rem 2rem;
+  }
+
+  .chatme-auth-story {
+    padding: 1rem;
+  }
+
+  .chatme-auth-story__copy {
+    padding: 1.75rem 0 0.75rem;
+  }
+
+  .crud-chat-root--auth .crud-chat-auth-form__title {
+    font-size: 1.65rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .crud-chat-root--auth *,
+  .crud-chat-root--auth *::before,
+  .crud-chat-root--auth *::after {
+    animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+html[data-theme="dark"] .crud-chat-root--auth {
+  color-scheme: dark;
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+html[data-theme="dark"] .chatme-auth-page,
+html[data-theme="dark"] .chatme-auth-panel,
+html[data-theme="dark"] .crud-chat-root--auth .chatme-auth-card {
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+
+html[data-theme="dark"] .chatme-auth-story {
+  background: #050505;
+}
+
+html[data-theme="dark"] .chatme-auth-brand,
+html[data-theme="dark"] .chatme-auth-story h1,
+html[data-theme="dark"] .chatme-auth-preview__header strong,
+html[data-theme="dark"] .crud-chat-root--auth .crud-chat-auth-form__title,
+html[data-theme="dark"] .chatme-auth-field label {
+  color: var(--color-ink);
+}
+
+html[data-theme="dark"] .chatme-auth-story__description,
+html[data-theme="dark"] .chatme-auth-points,
+html[data-theme="dark"] .chatme-auth-story__footer,
+html[data-theme="dark"] .chatme-auth-preview__header small,
+html[data-theme="dark"] .chatme-auth-preview__reply small,
+html[data-theme="dark"] .chatme-auth-subtitle,
+html[data-theme="dark"] .chatme-auth-hint,
+html[data-theme="dark"] .chatme-auth-divider,
+html[data-theme="dark"] .chatme-auth-google-note,
+html[data-theme="dark"] .chatme-auth-switch {
+  color: var(--color-ink-muted);
+}
+
+html[data-theme="dark"] .chatme-auth-preview,
+html[data-theme="dark"] .crud-chat-root--auth .crud-chat-auth-form__input,
+html[data-theme="dark"] .crud-chat-root--auth .crud-chat-auth-form__country {
+  border-color: var(--color-line);
+  background: var(--glass-bg);
+  color: var(--color-ink);
+}
+
+html[data-theme="dark"] .chatme-auth-preview__message {
+  background: #181818;
+  color: var(--color-ink);
+}
+
+html[data-theme="dark"] .chatme-auth-preview__reply,
+html[data-theme="dark"] .crud-chat-root--auth .crud-chat-auth-form__invite-hint {
+  background: var(--color-accent-soft);
+  color: var(--color-ink);
+}
+
+html[data-theme="dark"] .chatme-auth-divider::before,
+html[data-theme="dark"] .chatme-auth-divider::after {
+  background: var(--color-line);
+}
+
+html[data-theme="dark"] .crud-chat-root--auth .crud-chat-password-toggle:hover {
+  background: var(--glass-bg);
+  color: var(--color-ink);
+}
+
+html[data-theme="dark"] .chatme-auth-switch button {
+  color: var(--color-accent);
+}

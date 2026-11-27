@@ -21,6 +21,7 @@ import {
   decryptMessagesForThread,
   encryptFileForFriend,
   encryptOutgoingText,
+  isE2eeEnabled,
 } from "../services/e2ee/dmCrypto";
 import { useDecryptedAttachmentUrl } from "../hooks/useDecryptedAttachmentUrl";
 import {
@@ -33,7 +34,6 @@ import {
 
 const MessageBody = ({ message, attachmentSrc, onOpenImageClick, onOpenVideoClick, onOpenFileClick }) => {
   const type = message.messageType || "text";
-  const mediaSrc = attachmentSrc || fileUrl(message.attachmentUrl);
 
   if (type === "video" && attachmentSrc) {
     return (
@@ -295,7 +295,10 @@ const Chat = () => {
 
   const loadContacts = async () => {
     const [friendsResponse, requestsResponse] = await Promise.all([
-      axios.get(`${API_URL}/api/friends`, { withCredentials: true }),
+      axios.get(`${API_URL}/api/friends`, {
+        params: { includeActivity: "true" },
+        withCredentials: true,
+      }),
       axios.get(`${API_URL}/api/friend-requests/received`, { withCredentials: true }),
     ]);
     setFriends(friendsResponse.data.data);
@@ -498,9 +501,25 @@ const Chat = () => {
     if (!user) return;
     const socket = connectSocket();
     const receiveMessage = async (message) => {
+      const currentUserId = String(user._id);
+      const senderId = String(message.sender?._id || message.sender);
+      const receiverId = String(message.receiver?._id || message.receiver);
+      const peerId = senderId === currentUserId
+        ? receiverId
+        : senderId;
+      const lastChatAt = message.createdAt || new Date().toISOString();
+      setFriends((current) => {
+        const friend = current.find((item) => String(item._id) === peerId);
+        if (!friend) return current;
+        return [
+          { ...friend, lastChatAt },
+          ...current.filter((item) => String(item._id) !== peerId),
+        ];
+      });
+
       const isOpenConversation = selectedFriend && (
-        String(message.sender) === String(selectedFriend._id) ||
-        String(message.receiver) === String(selectedFriend._id)
+        senderId === String(selectedFriend._id) ||
+        receiverId === String(selectedFriend._id)
       );
       if (isOpenConversation) {
         const displayMessage = user
@@ -511,7 +530,7 @@ const Chat = () => {
             ? current
             : [...current, displayMessage]
         ));
-        if (user && String(message.sender) === String(selectedFriend._id)) {
+        if (user && senderId === String(selectedFriend._id)) {
           if (!message.deliveredAt) ackMessagesDelivered([message._id]);
           if (!message.readAt) ackConversationRead(selectedFriend._id, [message._id]);
         }
@@ -547,7 +566,23 @@ const Chat = () => {
   const sendMessage = async (event) => {
     event.preventDefault();
     if (!text.trim() || !selectedFriend || !user) return;
-    const outgoing = await encryptOutgoingText(user._id, selectedFriend, text.trim());
+    const encryptionEnabled = isE2eeEnabled(user._id);
+    let outgoing = { text: text.trim(), isEncrypted: false };
+    try {
+      if (encryptionEnabled) {
+        outgoing = await encryptOutgoingText(user._id, selectedFriend, text.trim());
+      }
+    } catch (error) {
+      toast.error(error.message || "Could not encrypt this message.");
+      return;
+    }
+    if (
+      encryptionEnabled &&
+      !outgoing.isEncrypted &&
+      !window.confirm("End-to-end encryption is unavailable for this contact. This message will be sent unencrypted. Continue?")
+    ) {
+      return;
+    }
     emitSocket(
       "message:send",
       {
@@ -568,10 +603,21 @@ const Chat = () => {
     setUploading(true);
     try {
       const payload = new FormData();
-      const useEncryption = canEncryptWithFriend(selectedFriend);
+      const encryptionEnabled = isE2eeEnabled(user._id);
+      const useEncryption = encryptionEnabled && canEncryptWithFriend(selectedFriend);
+      if (
+        encryptionEnabled &&
+        !useEncryption &&
+        !window.confirm("End-to-end encryption is unavailable for this contact. This attachment will be sent unencrypted. Continue?")
+      ) {
+        return;
+      }
       let encryptedPack = null;
       if (useEncryption) {
         encryptedPack = await encryptFileForFriend(user._id, selectedFriend, file);
+        if (!encryptedPack) {
+          throw new Error("Could not encrypt this attachment.");
+        }
       }
 
       if (encryptedPack) {
@@ -584,7 +630,9 @@ const Chat = () => {
       }
 
       if (text.trim()) {
-        const caption = await encryptOutgoingText(user._id, selectedFriend, text.trim());
+        const caption = encryptionEnabled
+          ? await encryptOutgoingText(user._id, selectedFriend, text.trim())
+          : { text: text.trim(), isEncrypted: false };
         payload.append("caption", caption.text);
         if (caption.isEncrypted) payload.append("captionEncrypted", "true");
       }
@@ -625,7 +673,13 @@ const Chat = () => {
     if (file) uploadAttachment(file);
   };
 
-  const openAttachPicker = (inputRef) => {
+  const openAttachPicker = (inputRef, mediaType) => {
+    if (
+      mediaType &&
+      !window.confirm(`ChatMe can only access the ${mediaType} you choose. Continue?`)
+    ) {
+      return;
+    }
     setAttachSheetOpen(false);
     window.requestAnimationFrame(() => inputRef.current?.click());
   };
@@ -700,7 +754,10 @@ const Chat = () => {
     else closeThread();
   };
 
-  const threadEncrypted = selectedFriend ? canEncryptWithFriend(selectedFriend) : false;
+  const encryptionEnabled = user ? isE2eeEnabled(user._id) : false;
+  const threadEncrypted = encryptionEnabled && selectedFriend
+    ? canEncryptWithFriend(selectedFriend)
+    : false;
 
   const messageTimeline = useMemo(() => buildMessageTimeline(messages), [messages]);
 
@@ -819,7 +876,7 @@ const Chat = () => {
                 type="button"
                 className="crud-chat-attach-sheet__option"
                 disabled={uploading}
-                onClick={() => openAttachPicker(imageInputRef)}
+                onClick={() => openAttachPicker(imageInputRef, "photos")}
               >
                 <span className="crud-chat-attach-sheet__icon" aria-hidden="true">
                   <FiImage />
@@ -830,7 +887,7 @@ const Chat = () => {
                 type="button"
                 className="crud-chat-attach-sheet__option"
                 disabled={uploading}
-                onClick={() => openAttachPicker(videoInputRef)}
+                onClick={() => openAttachPicker(videoInputRef, "videos")}
               >
                 <span className="crud-chat-attach-sheet__icon crud-chat-attach-sheet__icon--video" aria-hidden="true">
                   <FiVideo />
@@ -1034,9 +1091,11 @@ const Chat = () => {
                       {!isUserTyping(selectedFriend._id) && isUserOnline(selectedFriend._id) && (
                         <span className="crud-chat-thread-header__name-muted">{selectedFriend.name}</span>
                       )}
-                      {threadEncrypted ? (
-                        <span className="crud-chat-thread-header__e2ee">End-to-end encrypted</span>
-                      ) : null}
+                      <span className={`crud-chat-thread-header__e2ee${threadEncrypted ? "" : " crud-chat-thread-header__e2ee--warning"}`}>
+                        {threadEncrypted
+                          ? "End-to-end encrypted"
+                          : encryptionEnabled ? "Encryption unavailable" : "Encryption off"}
+                      </span>
                     </>
                   )}
                 </div>

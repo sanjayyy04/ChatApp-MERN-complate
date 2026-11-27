@@ -39,8 +39,9 @@ jobs:
         working-directory: client
         env:
           GITHUB_ACTIONS: true
-          # Override in repo Settings → Variables → VITE_API_URL if your Render URL changes
+          # Set VITE_API_URL and VITE_GOOGLE_CLIENT_ID in repo Settings → Variables.
           VITE_API_URL: ${{ vars.VITE_API_URL || 'https://chatapp-mern-complate.onrender.com' }}
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
         run: npm run build
 
       - name: Log built assets (verify deploy updated)

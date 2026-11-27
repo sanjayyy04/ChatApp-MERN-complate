@@ -1,21 +1,32 @@
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i;
+import { parsePhoneNumberFromString } from "libphonenumber-js/max";
+
+const STRICT_EMAIL_RE = /^[A-Z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?\.)+[A-Z](?:[A-Z0-9-]{0,61}[A-Z0-9])?$/i;
 
 export const validateEmail = (email) => {
     const value = String(email || "").trim();
     if (!value) return "Email is required.";
     if (value.length > 254) return "Email is too long.";
-    if (!EMAIL_RE.test(value)) return "Enter a valid email address.";
+    const [localPart, domain] = value.split("@");
+    if (
+        !STRICT_EMAIL_RE.test(value)
+        || localPart.length > 64
+        || domain.split(".").some((label) => label.length > 63)
+    ) return "Enter a valid email address.";
     return null;
 };
 
 export const validatePassword = (password, { register = false } = {}) => {
-    if (!password) return "Password is required.";
-    if (password.length < 8) return "Password must be at least 8 characters.";
-    if (password.length > 128) return "Password must be at most 128 characters.";
-    if (register) {
-        if (!/[a-zA-Z]/.test(password)) return "Password must include at least one letter.";
-        if (!/[0-9]/.test(password)) return "Password must include at least one number.";
+    if (typeof password !== "string" || !password) return "Password is required.";
+    const characterCount = Array.from(password).length;
+    if (characterCount < (register ? 15 : 8)) {
+        return register
+            ? "Password must be at least 15 characters."
+            : "Password must be at least 8 characters.";
     }
+    if (register && new TextEncoder().encode(password).length > 72) {
+        return "Password must be at most 72 UTF-8 bytes.";
+    }
+    if (!register && password.length > 128) return "Password must be at most 128 characters.";
     return null;
 };
 
@@ -40,10 +51,34 @@ export const validateLoginIdentifier = (identifier) => {
     return null;
 };
 
-export const validatePhoneDigits = (phone) => {
-    const digits = String(phone || "").replace(/\D/g, "");
-    if (!digits) return "Mobile number is required.";
-    if (digits.length < 8 || digits.length > 15) return "Enter a valid mobile number.";
+export const validatePhoneDigits = (phone, countryCode = "91") => {
+    const raw = String(phone || "").trim();
+    const callingCode = String(countryCode || "").replace(/\D/g, "");
+    if (!raw) return "Mobile number is required.";
+    if (!callingCode) return "Select a valid country code.";
+    if (!/^\+?[\d\s().-]+$/.test(raw)) {
+        return "Enter a valid mobile number for the selected country code.";
+    }
+
+    const isInternational = raw.startsWith("+") || raw.startsWith("00");
+    let digits = raw.replace(/\D/g, "");
+    if (raw.startsWith("00")) digits = digits.slice(2);
+    if (!isInternational) {
+        while (digits.startsWith("0") && digits.length > 1) digits = digits.slice(1);
+        if (!digits.startsWith(callingCode) || digits.length <= callingCode.length + 6) {
+            digits = `${callingCode}${digits}`;
+        }
+    }
+
+    const parsed = parsePhoneNumberFromString(`+${digits}`);
+    const phoneType = parsed?.getType();
+    if (
+        !parsed?.isValid()
+        || parsed.countryCallingCode !== callingCode
+        || !["MOBILE", "FIXED_LINE_OR_MOBILE"].includes(phoneType)
+    ) {
+        return "Enter a valid mobile number for the selected country code.";
+    }
     return null;
 };
 
@@ -54,7 +89,7 @@ export const validateRegistrationForm = (form) => {
     if (!String(form.name || "").trim()) errors.name = "Full name is required.";
     const emailErr = validateEmail(form.email);
     if (emailErr) errors.email = emailErr;
-    const phoneErr = validatePhoneDigits(form.phone);
+    const phoneErr = validatePhoneDigits(form.phone, form.countryCode);
     if (phoneErr) errors.phone = phoneErr;
     const passwordErr = validatePassword(form.password, { register: true });
     if (passwordErr) errors.password = passwordErr;

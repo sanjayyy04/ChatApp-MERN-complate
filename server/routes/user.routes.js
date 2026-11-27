@@ -40,6 +40,7 @@ const {
     getGroup,
     updateGroupSettings,
     addGroupMembers,
+    removePhoneInvite,
     removeGroupMember,
     deleteGroup,
     getGroupMessages,
@@ -115,6 +116,7 @@ router.get("/groups/:groupId/join-requests", ...chatGuard, validateGroupId, list
 router.post("/groups/:groupId/join-requests/:userId", ...chatGuard, validateGroupId, respondJoinRequest);
 router.post("/groups/:groupId/invite/regenerate", ...chatGuard, validateGroupId, regenerateGroupInvite);
 router.post("/groups/:groupId/members", ...chatGuard, validateGroupId, addGroupMembers);
+router.delete("/groups/:groupId/phone-invites/:inviteId", ...chatGuard, validateGroupId, removePhoneInvite);
 router.delete("/groups/:groupId/members/:userId", ...chatGuard, validateGroupId, removeGroupMember);
 router.delete("/groups/:groupId", ...chatGuard, validateGroupId, deleteGroup);
 router.get("/groups/:groupId/messages", ...chatGuard, validateGroupId, getGroupMessages);

@@ -63,14 +63,11 @@ const GroupChat = () => {
   const [createOpen, setCreateOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [createName, setCreateName] = useState("");
-  const [createIsPrivate, setCreateIsPrivate] = useState(true);
   const [creatingGroup, setCreatingGroup] = useState(false);
   const [createError, setCreateError] = useState("");
   const [addMemberQuery, setAddMemberQuery] = useState("");
   const [addMemberResults, setAddMemberResults] = useState([]);
   const [savingSettings, setSavingSettings] = useState(false);
-  const [discoverable, setDiscoverable] = useState([]);
-  const [joiningId, setJoiningId] = useState(null);
   const [inviteState, setInviteState] = useState(null);
   const [inviteJoining, setInviteJoining] = useState(false);
   const [inviteError, setInviteError] = useState("");
@@ -101,7 +98,6 @@ const GroupChat = () => {
   const openCreateModal = () => {
     setCreateError("");
     setCreateName("");
-    setCreateIsPrivate(true);
     setCreateOpen(true);
   };
 
@@ -114,10 +110,6 @@ const GroupChat = () => {
   useEffect(() => {
     if (!user) return;
     loadGroups().catch(() => toast.error("Could not load groups."));
-    axios
-      .get(`${API_URL}/api/groups/discover`, { withCredentials: true })
-      .then((response) => setDiscoverable(response.data.data || []))
-      .catch(() => setDiscoverable([]));
   }, [user, loadGroups]);
 
   useEffect(() => {
@@ -226,7 +218,20 @@ const GroupChat = () => {
     if (!user) return undefined;
     const socket = connectSocket();
     const onGroupMessage = (message) => {
-      if (!selectedGroupRef.current || String(message.group) !== String(selectedGroupRef.current._id)) {
+      const groupId = String(message.group?._id || message.group);
+      const lastMessageAt = message.createdAt || new Date().toISOString();
+      setGroups((current) => {
+        const index = current.findIndex((group) => String(group._id) === groupId);
+        if (index < 0) return current;
+        const updated = { ...current[index], lastMessageAt };
+        return [
+          updated,
+          ...current.slice(0, index),
+          ...current.slice(index + 1),
+        ];
+      });
+
+      if (!selectedGroupRef.current || groupId !== String(selectedGroupRef.current._id)) {
         return;
       }
       setMessages((current) => (
@@ -354,7 +359,6 @@ const GroupChat = () => {
         `${API_URL}/api/groups`,
         {
           name: trimmedName,
-          isPrivate: createIsPrivate,
         },
         { withCredentials: true },
       );
@@ -364,7 +368,6 @@ const GroupChat = () => {
       toast.success("Group created.");
       setCreateOpen(false);
       setCreateName("");
-      setCreateIsPrivate(true);
       setSelectedGroup(created);
       loadGroups().catch(() => {});
     } catch (error) {
@@ -399,8 +402,6 @@ const GroupChat = () => {
         `${API_URL}/api/groups/${selectedGroup._id}`,
         {
           name: selectedGroup.name,
-          isPrivate: selectedGroup.isPrivate !== false,
-          requireJoinApproval: Boolean(selectedGroup.requireJoinApproval),
           onlyAdminCanSend: Boolean(selectedGroup.onlyAdminCanSend),
         },
         { withCredentials: true },
@@ -429,6 +430,38 @@ const GroupChat = () => {
       await loadGroups();
     } catch (error) {
       toast.error(error.response?.data?.message || "Could not add member.");
+    }
+  };
+
+  const invitePhone = async (phoneNumber) => {
+    if (!selectedGroup || !isAdmin) return false;
+    try {
+      const response = await axios.post(
+        `${API_URL}/api/groups/${selectedGroup._id}/members`,
+        { phoneNumber },
+        { withCredentials: true },
+      );
+      setSelectedGroup(response.data.data);
+      toast.success(response.data.message || "Phone invite saved.");
+      loadGroups().catch(() => {});
+      return true;
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Could not invite this phone number.");
+      return false;
+    }
+  };
+
+  const removePhoneInvite = async (inviteId) => {
+    if (!selectedGroup || !isAdmin) return;
+    try {
+      const response = await axios.delete(
+        `${API_URL}/api/groups/${selectedGroup._id}/phone-invites/${inviteId}`,
+        { withCredentials: true },
+      );
+      setSelectedGroup(response.data.data);
+      toast.success(response.data.message || "Phone invite removed.");
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Could not remove phone invite.");
     }
   };
 
@@ -462,25 +495,6 @@ const GroupChat = () => {
       await loadGroups();
     } catch (error) {
       toast.error(error.response?.data?.message || "Could not delete group.");
-    }
-  };
-
-  const joinPublicGroup = async (groupId) => {
-    setJoiningId(groupId);
-    try {
-      const response = await axios.post(`${API_URL}/api/groups/${groupId}/join`, {}, { withCredentials: true });
-      if (response.status === 202) {
-        toast.info(response.data.message || "Join request sent.");
-      } else {
-        toast.success(response.data.message || "Joined group.");
-        setSelectedGroup(response.data.data);
-        await loadGroups();
-        setDiscoverable((current) => current.filter((g) => String(g._id) !== String(groupId)));
-      }
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Could not join group.");
-    } finally {
-      setJoiningId(null);
     }
   };
 
@@ -569,7 +583,7 @@ const GroupChat = () => {
                   <span className="crud-chat-contact__meta">
                     <strong>{group.name}</strong>
                     <small>
-                      {group.members.length} members · {group.isPrivate === false ? "Public" : "Private"}
+                      {group.members.length} members · Private
                     </small>
                   </span>
                 </button>
@@ -589,32 +603,6 @@ const GroupChat = () => {
               </button>
             </div>
           )}
-          {discoverable.length > 0 && !listQuery.trim() && (
-            <section className="crud-chat-group-discover" aria-label="Public groups">
-              <h3 className="crud-chat-sidebar__section-title">Join public groups</h3>
-              {discoverable.map((group) => (
-                <div key={group._id} className="crud-chat-contact crud-chat-contact--people">
-                  <div className="crud-chat-contact__open">
-                    <span className="crud-chat-contact__group-icon" aria-hidden="true"><FiUsers /></span>
-                    <span className="crud-chat-contact__meta">
-                      <strong>{group.name}</strong>
-                      <small>
-                        {group.members?.length || 0} members · by @{group.admin?.userName}
-                      </small>
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    className="crud-chat-contact__action"
-                    disabled={joiningId === String(group._id)}
-                    onClick={() => joinPublicGroup(group._id)}
-                  >
-                    {group.requireJoinApproval ? "Request" : "Join"}
-                  </button>
-                </div>
-              ))}
-            </section>
-          )}
           </div>
         </aside>
 
@@ -633,7 +621,7 @@ const GroupChat = () => {
                 <div className="crud-chat-thread-header__meta">
                   <strong>{selectedGroup.name}</strong>
                   <span>
-                    {selectedGroup.members.length} members · {selectedGroup.isPrivate === false ? "Public" : "Private"}
+                    {selectedGroup.members.length} members · Private
                   </span>
                 </div>
                 <button
@@ -739,11 +727,9 @@ const GroupChat = () => {
         <CreateGroupModal
           open={createOpen}
           name={createName}
-          isPrivate={createIsPrivate}
           creating={creatingGroup}
           error={createError}
           onNameChange={setCreateName}
-          onPrivateChange={setCreateIsPrivate}
           onSubmit={createGroup}
           onClose={closeCreateModal}
         />
@@ -763,6 +749,8 @@ const GroupChat = () => {
           onSave={saveSettings}
           onAddMemberQuery={setAddMemberQuery}
           onAddMember={addMember}
+          onInvitePhone={invitePhone}
+          onRemovePhoneInvite={removePhoneInvite}
           onRemoveMember={removeMember}
           onApproveRequest={(id) => respondJoinRequest(id, "approve")}
           onRejectRequest={(id) => respondJoinRequest(id, "reject")}

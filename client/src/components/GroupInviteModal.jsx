@@ -44,17 +44,11 @@ const GroupInviteModal = ({
           Join {preview.name}?
         </h2>
         <p className="crud-chat-group-invite-modal__meta">
-          {preview.isPrivate === false ? "Public group" : "Private group"}
+          Private group
         </p>
-        {preview.isPrivate !== false ? (
-          <p className="crud-chat-group-invite-modal__hint">
-            Private groups require you to be friends with the group admin. Send a friend request first if join fails.
-          </p>
-        ) : (
-          <p className="crud-chat-group-invite-modal__hint">
-            You&apos;ll be added as a member and can open the group chat right away.
-          </p>
-        )}
+        <p className="crud-chat-group-invite-modal__hint">
+          You&apos;ll be added as a member and can open the group chat right away.
+        </p>
         {errorMessage ? (
           <p className="crud-chat-group-invite-modal__error" role="alert">
             {errorMessage}

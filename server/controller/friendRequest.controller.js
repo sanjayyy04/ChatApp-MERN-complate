@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const FriendRequest = require("../models/friendRequestModel");
+const Message = require("../models/messageModel");
 const User = require("../models/userModel");
 const { broadcastSocialUpdated, broadcastFriendRequestsChanged } = require("../utils/socialEvents");
 const { emitFriendRequestReceived } = require("../utils/realtime");
@@ -74,8 +75,60 @@ const respondToRequest = async (req, res) => {
 };
 
 const getFriends = async (req, res) => {
-    const requests = await FriendRequest.find({ status: "accepted", $or: [{ from: req.user._id }, { to: req.user._id }] }).populate("from to", "userName name email avatar bio updatedAt e2eePublicKeyJwk");
-    const friends = requests.map((request) => String(request.from._id) === String(req.user._id) ? request.to : request.from);
+    const requests = await FriendRequest.find({
+        status: "accepted",
+        $or: [{ from: req.user._id }, { to: req.user._id }],
+    })
+        .populate("from to", "userName name email avatar bio updatedAt e2eePublicKeyJwk")
+        .sort({ updatedAt: -1 });
+    const friends = requests.map((request) => (
+        String(request.from._id) === String(req.user._id) ? request.to : request.from
+    ));
+
+    if (req.query.includeActivity === "true" && friends.length) {
+        const friendIds = friends.map((friend) => friend._id);
+        const activity = await Message.aggregate([
+            {
+                $match: {
+                    $or: [
+                        { sender: req.user._id, receiver: { $in: friendIds } },
+                        { receiver: req.user._id, sender: { $in: friendIds } },
+                    ],
+                    deletedFor: { $nin: [req.user._id] },
+                },
+            },
+            {
+                $project: {
+                    peerId: {
+                        $cond: [
+                            { $eq: ["$sender", req.user._id] },
+                            "$receiver",
+                            "$sender",
+                        ],
+                    },
+                    createdAt: 1,
+                },
+            },
+            { $sort: { createdAt: -1 } },
+            {
+                $group: {
+                    _id: "$peerId",
+                    lastChatAt: { $first: "$createdAt" },
+                },
+            },
+        ]);
+        const activityByFriend = new Map(
+            activity.map((entry) => [String(entry._id), entry.lastChatAt]),
+        );
+        friends.forEach((friend) => {
+            friend.lastChatAt = activityByFriend.get(String(friend._id)) || null;
+        });
+        friends.sort((first, second) => (
+            (activityByFriend.get(String(second._id))?.getTime() || 0)
+            - (activityByFriend.get(String(first._id))?.getTime() || 0)
+        ));
+    }
+
     return res.json({ data: friends });
 };
 
